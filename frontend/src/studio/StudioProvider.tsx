@@ -109,25 +109,34 @@ export function StudioProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!job || (job.status !== "queued" && job.status !== "running")) return;
+    const jobId = job.id;
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    let timer = 0;
+
+    async function poll() {
       try {
-        const next = await api.getJob(job.id);
+        const next = await api.getJob(jobId);
         if (cancelled) return;
-        setJob(next);
         if (next.status === "succeeded" || next.status === "failed") {
           const refreshed = await api.getProject(next.project_id);
-          if (!cancelled) replaceProject(refreshed);
+          if (cancelled) return;
+          setJob(next);
+          replaceProject(refreshed);
+          return;
         }
+        setJob(next);
+        timer = window.setTimeout(poll, 650);
       } catch (pollError) {
         if (!cancelled) setError(readableError(pollError));
       }
-    }, 650);
+    }
+
+    timer = window.setTimeout(poll, 650);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [job?.id, job?.status, job?.updated_at, replaceProject]);
+  }, [job?.id, job?.status, replaceProject]);
 
   const selectProject = useCallback(
     (projectId: string) => {

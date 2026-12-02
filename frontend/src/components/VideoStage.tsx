@@ -81,7 +81,7 @@ export function VideoStage({ project, scene }: VideoStageProps) {
               <span className="scene-badge">
                 {String(scene.ordinal).padStart(2, "0")} / {formatDuration(scene.duration)}
               </span>
-              <p className="stage-caption">{scene.narration}</p>
+              {mode === "storyboard" ? <p className="stage-caption">{scene.narration}</p> : null}
             </>
           ) : null}
         </div>

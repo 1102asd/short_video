@@ -34,6 +34,13 @@ const TRANSITIONS = [
   { id: "slide", label: "横移" }
 ];
 
+const SCENE_STATUS_LABELS: Record<string, string> = {
+  pending: "等待生成",
+  generating: "生成中",
+  ready: "已生成",
+  failed: "生成失败"
+};
+
 export function SceneEditor({
   scene,
   busy,
@@ -97,7 +104,9 @@ export function SceneEditor({
           <h2>镜头 {String(scene.ordinal).padStart(2, "0")}</h2>
           <p>{scene.status === "ready" ? "素材已生成" : "等待生成素材"}</p>
         </div>
-        <span className={`scene-state scene-state-${scene.status}`}>{scene.status}</span>
+        <span className={`scene-state scene-state-${scene.status}`}>
+          {SCENE_STATUS_LABELS[scene.status] ?? "处理中"}
+        </span>
       </div>
 
       <div className="field-group grow-field">
