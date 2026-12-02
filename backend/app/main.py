@@ -5,12 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import update
-
 from app.api.routes import router
 from app.config import Settings, default_settings
 from app.db import Base, create_engine_and_session
-from app.models import Job
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -20,13 +17,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        with session_factory() as session:
-            session.execute(
-                update(Job)
-                .where(Job.status.in_(("queued", "running")))
-                .values(status="failed", message="服务重启，请重试", error_message="任务被中断")
-            )
-            session.commit()
+        from app.services.jobs import recover_interrupted_jobs
+
+        recover_interrupted_jobs(session_factory)
         if settings.seed_demo:
             from app.seed import ensure_demo_project
 

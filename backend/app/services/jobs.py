@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+
+from sqlalchemy import update
+from sqlalchemy.orm import Session
+
+from app.models import Job, Project, utcnow
+
+JobRunner = Callable[[Session, Project, Job], None]
+
+
+def recover_interrupted_jobs(session_factory) -> None:
+    with session_factory() as session:
+        session.execute(
+            update(Job)
+            .where(Job.status.in_(("queued", "running")))
+            .values(
+                status="failed",
+                progress=0,
+                message="服务重启，请重试",
+                error_message="任务被中断",
+                updated_at=utcnow(),
+            )
+        )
+        session.commit()
+
+
+def enqueue_job(
+    app,
+    project_id: str,
+    kind: str,
+    runner: JobRunner,
+) -> Job:
+    session_factory = app.state.session_factory
+    with session_factory() as session:
+        project = session.get(Project, project_id)
+        if project is None:
+            raise ValueError("项目不存在")
+        job = Job(
+            project_id=project_id,
+            kind=kind,
+            revision=project.revision,
+            message="已进入生成队列",
+        )
+        session.add(job)
+        session.commit()
+        session.refresh(job)
+        job_id = job.id
+
+    thread = threading.Thread(
+        target=_execute_job,
+        args=(session_factory, job_id, runner),
+        daemon=True,
+        name=f"mujian-job-{kind}",
+    )
+    thread.start()
+    return job
+
+
+def _execute_job(session_factory, job_id: str, runner: JobRunner) -> None:
+    with session_factory() as session:
+        job = session.get(Job, job_id)
+        if job is None:
+            return
+        project = session.get(Project, job.project_id)
+        if project is None:
+            job.status = "failed"
+            job.message = "项目不存在"
+            job.error_message = "项目不存在"
+            session.commit()
+            return
+        job.status = "running"
+        job.progress = 5
+        job.message = "正在处理"
+        job.updated_at = utcnow()
+        session.commit()
+        try:
+            runner(session, project, job)
+            if job.status == "running":
+                job.status = "succeeded"
+                job.progress = 100
+                job.message = "生成完成"
+            job.updated_at = utcnow()
+            session.commit()
+        except Exception as exc:
+            session.rollback()
+            job = session.get(Job, job_id)
+            if job is not None:
+                job.status = "failed"
+                job.progress = 0
+                job.message = "生成失败"
+                job.error_message = str(exc)
+                job.updated_at = utcnow()
+                session.commit()

@@ -5,7 +5,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Project, utcnow
-from app.schemas import ProjectCreate, ProjectRead, ProjectUpdate
+from app.adapters.registry import list_models
+from app.models import Job
+from app.schemas import (
+    JobRead,
+    ModelRead,
+    ProjectCreate,
+    ProjectRead,
+    ProjectUpdate,
+    StoryGenerateRequest,
+)
+from app.services.story import start_story_generation
 
 router = APIRouter(prefix="/api")
 
@@ -30,6 +40,11 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "mujian"}
 
 
+@router.get("/models", response_model=list[ModelRead])
+async def models() -> list[ModelRead]:
+    return list_models()
+
+
 @router.get("/projects", response_model=list[ProjectRead])
 async def list_projects(db: Session = Depends(get_db)) -> list[Project]:
     return list(db.scalars(select(Project).order_by(Project.updated_at.desc())).all())
@@ -42,6 +57,32 @@ async def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) 
     db.commit()
     db.refresh(project)
     return project
+
+
+@router.post(
+    "/projects/{project_id}/generate/story",
+    response_model=JobRead,
+    status_code=202,
+)
+async def generate_story(
+    project_id: str,
+    payload: StoryGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    try:
+        return start_story_generation(request.app, project_id, payload.model_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/jobs/{job_id}", response_model=JobRead)
+async def get_job(job_id: str, db: Session = Depends(get_db)) -> Job:
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    return job
 
 
 @router.get("/projects/{project_id}", response_model=ProjectRead)
