@@ -6,6 +6,7 @@ import json
 import math
 import os
 import random
+import shutil
 import subprocess
 import sys
 import wave
@@ -39,6 +40,7 @@ class SpeechRequest:
 class MediaResult:
     path: Path
     duration: float | None = None
+    notice: str | None = None
 
 
 def estimate_speech_duration(text: str) -> float:
@@ -180,6 +182,31 @@ class MockImageModel:
 class MockSpeechModel:
     def synthesize(self, request: SpeechRequest) -> MediaResult:
         request.output_path.parent.mkdir(parents=True, exist_ok=True)
+        voice_binary = shutil.which("espeak-ng") or shutil.which("espeak")
+        if voice_binary:
+            try:
+                subprocess.run(
+                    [
+                        voice_binary,
+                        "-v",
+                        "cmn",
+                        "-s",
+                        "150",
+                        "-w",
+                        str(request.output_path),
+                        request.text,
+                    ],
+                    check=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+                return MediaResult(
+                    path=request.output_path,
+                    duration=probe_duration(request.output_path),
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
+
         duration = estimate_speech_duration(request.text)
         sample_rate = 22050
         frames = int(duration * sample_rate)
@@ -188,7 +215,11 @@ class MockSpeechModel:
             audio.setsampwidth(2)
             audio.setframerate(sample_rate)
             audio.writeframes(b"\x00\x00" * frames)
-        return MediaResult(path=request.output_path, duration=duration)
+        return MediaResult(
+            path=request.output_path,
+            duration=duration,
+            notice="离线环境缺少中文语音引擎，已生成静音旁白轨",
+        )
 
 
 class OpenAICompatibleImageModel:

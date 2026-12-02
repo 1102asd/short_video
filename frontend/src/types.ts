@@ -6,7 +6,7 @@ export type ProjectStatus =
   | "rendered"
   | "failed";
 
-export type JobStatus = "queued" | "running" | "succeeded" | "failed";
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
 export interface Scene {
   id: string;
@@ -45,7 +45,7 @@ export interface Project {
 export interface Job {
   id: string;
   project_id: string;
-  kind: "story" | "images" | "speech" | "render";
+  kind: "story" | "images" | "scene-image" | "speech" | "render";
   status: JobStatus;
   progress: number;
   message: string;
@@ -63,3 +63,5 @@ export interface ModelInfo {
   protocol: string;
   available: boolean;
 }
+
+export type ModelCapability = ModelInfo["capability"];

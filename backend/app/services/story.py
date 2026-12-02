@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.adapters.base import StoryModel, StoryRequest
 from app.adapters.registry import resolve_story_model
 from app.models import Job, Project, Scene
-from app.services.jobs import enqueue_job
+from app.services.jobs import enqueue_job, ensure_current_revision
 
 
 def start_story_generation(app, project_id: str, model_id: str) -> Job:
@@ -36,11 +36,7 @@ def _generate_story(
             target_duration=project.target_duration,
         )
     )
-    session.refresh(project)
-    if project.revision != job.revision:
-        job.message = "项目已修改，本次结果未写入"
-        job.progress = 100
-        return
+    ensure_current_revision(session, project, job)
 
     project.scenes.clear()
     for index, item in enumerate(draft.scenes, start=1):
@@ -60,5 +56,6 @@ def _generate_story(
     project.status = "story_ready"
     project.export_url = None
     project.subtitle_url = None
+    project.revision += 1
     job.progress = 90
     job.message = f"已生成 {len(draft.scenes)} 个镜头"

@@ -7,7 +7,7 @@ def test_stale_running_jobs_are_failed_on_startup(tmp_path):
     from app.config import Settings
     from app.db import Base, create_engine_and_session
     from app.main import create_app
-    from app.models import Job, Project
+    from app.models import Job, Project, Scene
 
     settings = Settings(
         storage_dir=tmp_path / "storage",
@@ -28,6 +28,16 @@ def test_stale_running_jobs_are_failed_on_startup(tmp_path):
                 message="生成中",
             )
         )
+        session.add(
+            Scene(
+                project_id=project.id,
+                ordinal=1,
+                narration="中断镜头",
+                image_prompt="中断画面",
+                duration=6,
+                status="generating",
+            )
+        )
         session.commit()
 
     app = create_app(settings)
@@ -40,3 +50,6 @@ def test_stale_running_jobs_are_failed_on_startup(tmp_path):
         assert job is not None
         assert job.status == "failed"
         assert "重试" in job.message
+        scene = session.scalar(select(Scene))
+        assert scene is not None
+        assert scene.status == "failed"

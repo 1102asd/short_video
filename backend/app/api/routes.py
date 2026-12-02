@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,7 +19,11 @@ from app.schemas import (
     SpeechGenerateRequest,
     StoryGenerateRequest,
 )
-from app.services.media import start_image_generation, start_speech_generation
+from app.services.media import (
+    start_image_generation,
+    start_scene_image_generation,
+    start_speech_generation,
+)
 from app.services.rendering import start_render
 from app.services.story import start_story_generation
 
@@ -91,6 +95,23 @@ async def get_job(job_id: str, db: Session = Depends(get_db)) -> Job:
     return job
 
 
+@router.get("/projects/{project_id}/jobs", response_model=list[JobRead])
+async def list_project_jobs(
+    project_id: str,
+    limit: int = Query(default=10, ge=1, le=50),
+    db: Session = Depends(get_db),
+) -> list[Job]:
+    get_project_or_404(db, project_id)
+    return list(
+        db.scalars(
+            select(Job)
+            .where(Job.project_id == project_id)
+            .order_by(Job.created_at.desc())
+            .limit(limit)
+        ).all()
+    )
+
+
 @router.post(
     "/projects/{project_id}/generate/images",
     response_model=JobRead,
@@ -105,6 +126,29 @@ async def generate_images(
     get_project_or_404(db, project_id)
     try:
         return start_image_generation(request.app, project_id, payload.model_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/projects/{project_id}/scenes/{scene_id}/generate/image",
+    response_model=JobRead,
+    status_code=202,
+)
+async def generate_scene_image(
+    project_id: str,
+    scene_id: str,
+    payload: ImageGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    project = get_project_or_404(db, project_id)
+    if not any(scene.id == scene_id for scene in project.scenes):
+        raise HTTPException(status_code=404, detail="镜头不存在")
+    try:
+        return start_scene_image_generation(
+            request.app, project_id, scene_id, payload.model_id
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -155,12 +199,16 @@ async def update_project(
     project = get_project_or_404(db, project_id)
     changes = payload.model_dump(exclude_unset=True)
     if changes:
+        content_changed = bool(
+            set(changes) & {"premise", "genre", "tone", "target_duration"}
+        )
         for key, value in changes.items():
             setattr(project, key, value)
         project.revision += 1
-        project.export_url = None
-        project.subtitle_url = None
-        project.status = "draft"
+        if content_changed:
+            project.export_url = None
+            project.subtitle_url = None
+            project.status = "draft"
         project.updated_at = utcnow()
         db.commit()
         db.refresh(project)
@@ -211,7 +259,7 @@ async def download_export(
     if not project.export_url:
         raise HTTPException(status_code=409, detail="成片尚未生成")
     relative = project.export_url.removeprefix("/media/")
-    output = request.app.state.settings.storage_dir / relative
+    output = request.app.state.settings.media_dir / relative
     if not output.exists():
         raise HTTPException(status_code=404, detail="成片文件不存在")
     return Response(

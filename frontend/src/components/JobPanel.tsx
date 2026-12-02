@@ -72,7 +72,7 @@ export function JobPanel({
       {job ? (
         <div className={`job-card job-${job.status}`}>
           <div className="job-card-top">
-            {job.status === "failed" ? (
+            {job.status === "failed" || job.status === "cancelled" ? (
               <AlertCircle size={17} />
             ) : job.status === "succeeded" ? (
               <CheckCircle2 size={17} />

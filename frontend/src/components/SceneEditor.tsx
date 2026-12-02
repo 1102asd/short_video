@@ -10,10 +10,9 @@ import {
 import { useEffect, useState } from "react";
 
 import { mediaUrl } from "../api";
-import type { Project, Scene } from "../types";
+import type { Scene } from "../types";
 
 interface SceneEditorProps {
-  project: Project;
   scene: Scene | null;
   busy: boolean;
   onSave: (
@@ -25,7 +24,7 @@ interface SceneEditorProps {
       transition?: string;
     }
   ) => Promise<void>;
-  onRegenerateImages: () => void;
+  onRegenerateImages: (sceneId: string) => void;
 }
 
 const TRANSITIONS = [
@@ -78,16 +77,22 @@ export function SceneEditor({
     transition !== scene.transition;
   const audio = mediaUrl(scene.audio_url);
   const sceneId = scene.id;
+  const sceneSnapshot = scene;
 
   async function handleSave() {
     setSaving(true);
+    const patch: {
+      narration?: string;
+      image_prompt?: string;
+      duration?: number;
+      transition?: string;
+    } = {};
+    if (narration.trim() !== sceneSnapshot.narration) patch.narration = narration.trim();
+    if (prompt.trim() !== sceneSnapshot.image_prompt) patch.image_prompt = prompt.trim();
+    if (duration !== sceneSnapshot.duration) patch.duration = duration;
+    if (transition !== sceneSnapshot.transition) patch.transition = transition;
     try {
-      await onSave(sceneId, {
-        narration: narration.trim(),
-        image_prompt: prompt.trim(),
-        duration,
-        transition
-      });
+      await onSave(sceneId, patch);
     } finally {
       setSaving(false);
     }
@@ -190,7 +195,7 @@ export function SceneEditor({
           className="button button-quiet"
           type="button"
           disabled={busy}
-          onClick={onRegenerateImages}
+          onClick={() => onRegenerateImages(sceneId)}
         >
           <Sparkles size={15} />
           重生成画面

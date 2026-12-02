@@ -41,8 +41,8 @@ def ensure_demo_project(session_factory, settings) -> Project | None:
 
         image_model = MockImageModel()
         speech_model = MockSpeechModel()
-        image_dir = settings.projects_dir / project.id / "images"
-        audio_dir = settings.projects_dir / project.id / "audio"
+        image_dir = settings.projects_dir / project.id / "images" / "seed"
+        audio_dir = settings.projects_dir / project.id / "audio" / "seed"
         scenes: list[Scene] = []
         for item in draft.scenes:
             scene = Scene(
@@ -76,10 +76,11 @@ def ensure_demo_project(session_factory, settings) -> Project | None:
             session.add(scene)
 
         session.flush()
-        subtitle_path = settings.projects_dir / project.id / "captions" / "captions.srt"
+        subtitle_path = settings.projects_dir / project.id / "captions" / "seed" / "captions.srt"
         write_srt(scenes, subtitle_path)
         project.subtitle_url = _media_url(subtitle_path, settings)
         project.status = "voiced"
+        project.revision = 1
         session.commit()
         session.refresh(project)
         list(project.scenes)

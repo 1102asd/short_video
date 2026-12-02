@@ -9,7 +9,7 @@ def wait_for_job(client, job_id: str, timeout: float = 8.0) -> dict:
         response = client.get(f"/api/jobs/{job_id}")
         assert response.status_code == 200
         job = response.json()
-        if job["status"] in {"succeeded", "failed"}:
+        if job["status"] in {"succeeded", "failed", "cancelled"}:
             return job
         time.sleep(0.05)
     raise AssertionError(f"job {job_id} did not finish")

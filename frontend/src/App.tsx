@@ -100,11 +100,10 @@ function StudioShell() {
 
           <aside className="right-column">
             <SceneEditor
-              project={project}
               scene={scene}
               busy={studio.busy}
               onSave={studio.saveScene}
-              onRegenerateImages={() => void studio.generateImages()}
+              onRegenerateImages={(sceneId) => void studio.regenerateSceneImage(sceneId)}
             />
             <JobPanel
               project={project}
@@ -122,6 +121,8 @@ function StudioShell() {
       <ModelPanel
         open={modelsOpen}
         models={studio.models}
+        selectedModels={studio.selectedModels}
+        onSelectModel={studio.selectModel}
         onClose={() => setModelsOpen(false)}
       />
     </div>

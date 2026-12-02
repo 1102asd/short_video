@@ -48,6 +48,7 @@ def test_generate_story_creates_ordered_scenes(client):
 
     generated = client.get(f"/api/projects/{project['id']}").json()
     assert generated["status"] == "story_ready"
+    assert generated["revision"] == 1
     assert 6 <= len(generated["scenes"]) <= 12
     assert [scene["ordinal"] for scene in generated["scenes"]] == list(
         range(1, len(generated["scenes"]) + 1)
@@ -57,6 +58,9 @@ def test_generate_story_creates_ordered_scenes(client):
     assert 80 <= sum(scene["duration"] for scene in generated["scenes"]) <= 120
     assert generated["character_bible"]
     assert generated["style_prompt"]
+
+    jobs = client.get(f"/api/projects/{project['id']}/jobs?limit=1").json()
+    assert jobs[0]["id"] == started.json()["id"]
 
 
 def test_unknown_story_model_returns_400(client):

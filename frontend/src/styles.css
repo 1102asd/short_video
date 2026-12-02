@@ -521,12 +521,18 @@ input[type="range"] {
 .stage-toolbar > div:first-child {
   display: grid;
   gap: 3px;
+  min-width: 0;
+  flex: 1;
 }
 
 .stage-toolbar strong {
   font-family: "Noto Serif CJK SC", "Songti SC", serif;
   font-size: 17px;
   font-weight: 500;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stage-kicker {
@@ -692,6 +698,9 @@ input[type="range"] {
   text-shadow:
     0 2px 8px rgba(0, 0, 0, 0.95),
     0 0 2px rgba(0, 0, 0, 0.9);
+  overflow-wrap: anywhere;
+  max-height: 34%;
+  overflow: hidden;
 }
 
 .scene-strip {
@@ -961,6 +970,10 @@ input[type="range"] {
   border-color: rgba(215, 95, 77, 0.38);
 }
 
+.job-cancelled {
+  border-color: rgba(201, 173, 120, 0.38);
+}
+
 .job-succeeded .job-card-top {
   color: var(--teal);
 }
@@ -1055,12 +1068,30 @@ input[type="range"] {
 }
 
 .model-row {
+  width: 100%;
   min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   border-top: 1px solid var(--line-soft);
+  border-right: 0;
+  border-left: 0;
+  border-bottom: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.model-row:hover:not(:disabled),
+.model-row.is-selected {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.model-row:disabled {
+  cursor: not-allowed;
 }
 
 .model-row div {
@@ -1276,6 +1307,37 @@ input[type="range"] {
 }
 
 @media (max-width: 620px) {
+  .app-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand actions"
+      "project project";
+    align-items: center;
+  }
+
+  .brand-block {
+    grid-area: brand;
+  }
+
+  .header-actions {
+    grid-area: actions;
+    justify-self: end;
+    min-width: 0;
+  }
+
+  .header-project {
+    grid-area: project;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .header-project select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
   .brand-block span,
   .project-status {
     display: none;
@@ -1296,6 +1358,10 @@ input[type="range"] {
 
   .stage-toolbar {
     align-items: flex-start;
+  }
+
+  .stage-toolbar .segmented {
+    flex: none;
   }
 
   .stage-frame {

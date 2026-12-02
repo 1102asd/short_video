@@ -22,11 +22,21 @@ class Settings:
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         if self.database_url is None:
             self.database_url = f"sqlite:///{self.storage_dir / 'app.db'}"
+        self.media_dir.mkdir(parents=True, exist_ok=True)
         self.projects_dir.mkdir(parents=True, exist_ok=True)
+        self.work_dir.mkdir(parents=True, exist_ok=True)
 
     @property
     def projects_dir(self) -> Path:
-        return self.storage_dir / "projects"
+        return self.media_dir / "projects"
+
+    @property
+    def media_dir(self) -> Path:
+        return self.storage_dir / "media"
+
+    @property
+    def work_dir(self) -> Path:
+        return self.storage_dir / "work"
 
     @property
     def export_width(self) -> int:

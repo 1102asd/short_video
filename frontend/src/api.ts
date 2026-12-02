@@ -70,20 +70,25 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(payload)
     }),
-  generateStory: (projectId: string) =>
+  generateStory: (projectId: string, modelId: string) =>
     request<Job>(`/api/projects/${projectId}/generate/story`, {
       method: "POST",
-      body: JSON.stringify({ model_id: "mock-text" })
+      body: JSON.stringify({ model_id: modelId })
     }),
-  generateImages: (projectId: string) =>
+  generateImages: (projectId: string, modelId: string) =>
     request<Job>(`/api/projects/${projectId}/generate/images`, {
       method: "POST",
-      body: JSON.stringify({ model_id: "mock-image" })
+      body: JSON.stringify({ model_id: modelId })
     }),
-  generateSpeech: (projectId: string) =>
+  regenerateSceneImage: (projectId: string, sceneId: string, modelId: string) =>
+    request<Job>(`/api/projects/${projectId}/scenes/${sceneId}/generate/image`, {
+      method: "POST",
+      body: JSON.stringify({ model_id: modelId })
+    }),
+  generateSpeech: (projectId: string, modelId: string) =>
     request<Job>(`/api/projects/${projectId}/generate/speech`, {
       method: "POST",
-      body: JSON.stringify({ model_id: "mock-speech" })
+      body: JSON.stringify({ model_id: modelId })
     }),
   renderProject: (projectId: string) =>
     request<Job>(`/api/projects/${projectId}/render`, {
@@ -91,6 +96,8 @@ export const api = {
       body: JSON.stringify({})
     }),
   getJob: (jobId: string) => request<Job>(`/api/jobs/${jobId}`),
+  listProjectJobs: (projectId: string, limit = 10) =>
+    request<Job[]>(`/api/projects/${projectId}/jobs?limit=${limit}`),
   listModels: () => request<ModelInfo[]>("/api/models")
 };
 

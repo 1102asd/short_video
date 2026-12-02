@@ -7,12 +7,14 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 
-import type { ModelInfo } from "../types";
+import type { ModelCapability, ModelInfo } from "../types";
 import { groupModels } from "../utils";
 
 interface ModelPanelProps {
   open: boolean;
   models: ModelInfo[];
+  selectedModels: Record<ModelCapability, string>;
+  onSelectModel: (capability: ModelCapability, modelId: string) => void;
   onClose: () => void;
 }
 
@@ -23,7 +25,13 @@ const LABELS = {
   speech: { title: "配音", icon: AudioLines }
 } as const;
 
-export function ModelPanel({ open, models, onClose }: ModelPanelProps) {
+export function ModelPanel({
+  open,
+  models,
+  selectedModels,
+  onSelectModel,
+  onClose
+}: ModelPanelProps) {
   useEffect(() => {
     if (!open) return;
     function handleKey(event: KeyboardEvent) {
@@ -72,7 +80,15 @@ export function ModelPanel({ open, models, onClose }: ModelPanelProps) {
                   {meta.title}
                 </h3>
                 {grouped[capability].map((model) => (
-                  <div className="model-row" key={model.id}>
+                  <button
+                    className={`model-row ${
+                      selectedModels[capability] === model.id ? "is-selected" : ""
+                    }`}
+                    key={model.id}
+                    type="button"
+                    disabled={!model.available}
+                    onClick={() => onSelectModel(capability, model.id)}
+                  >
                     <div>
                       <strong>{model.display_name}</strong>
                       <span>{model.protocol}</span>
@@ -80,7 +96,7 @@ export function ModelPanel({ open, models, onClose }: ModelPanelProps) {
                     <span className={model.available ? "model-ready" : "model-off"}>
                       {model.available ? "可用" : "未配置"}
                     </span>
-                  </div>
+                  </button>
                 ))}
               </article>
             );

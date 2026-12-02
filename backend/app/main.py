@@ -38,7 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router)
-    app.mount("/media", StaticFiles(directory=settings.storage_dir), name="media")
+    app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
     return app
 
 

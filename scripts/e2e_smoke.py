@@ -12,16 +12,25 @@ OUTPUT = ROOT / "output" / "playwright"
 OUTPUT.mkdir(parents=True, exist_ok=True)
 
 
-def assert_no_horizontal_overflow(page, label: str) -> None:
+def assert_no_horizontal_overflow(page, label: str, viewport_width: int) -> None:
     metrics = page.evaluate(
         """() => ({
           scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
           innerWidth: window.innerWidth
         })"""
     )
-    assert metrics["scrollWidth"] <= metrics["innerWidth"] + 1, (
+    assert metrics["clientWidth"] <= viewport_width + 1, (
+        f"{label} viewport expands: {metrics}"
+    )
+    assert metrics["scrollWidth"] <= metrics["clientWidth"] + 1, (
         f"{label} horizontally overflows: {metrics}"
     )
+    for selector in (".app-header", ".stage-frame", ".scene-editor"):
+        box = page.locator(selector).first.bounding_box()
+        assert box is not None
+        assert box["x"] >= -1
+        assert box["x"] + box["width"] <= metrics["clientWidth"] + 1
 
 
 def main() -> None:
@@ -40,7 +49,7 @@ def main() -> None:
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.goto("http://127.0.0.1:5173", wait_until="domcontentloaded")
         page.get_by_role("heading", name="故事", exact=True).wait_for()
-        assert_no_horizontal_overflow(page, "desktop")
+        assert_no_horizontal_overflow(page, "desktop", 1440)
         page.screenshot(path=str(OUTPUT / "desktop-storyboard.png"), full_page=True)
 
         page.get_by_role("button", name="镜头 2", exact=True).click()
@@ -50,6 +59,10 @@ def main() -> None:
         page.get_by_role("button", name="关闭模型面板", exact=True).click()
         page.get_by_role("button", name="合成为成片", exact=True).click()
         page.wait_for_selector("video", timeout=120_000)
+        page.wait_for_function(
+            "() => (document.querySelector('video')?.readyState ?? 0) >= 2",
+            timeout=30_000,
+        )
         page.wait_for_timeout(800)
         page.screenshot(path=str(OUTPUT / "desktop-rendered.png"), full_page=True)
 
@@ -64,6 +77,22 @@ def main() -> None:
         )
         assert download.ok
         assert len(download.body()) > 10_000
+
+        project_id = project["id"]
+        long_title = "雾海灯塔与守灯人的最后一夜" * 10
+        assert page.request.patch(
+            f"http://127.0.0.1:8000/api/projects/{project_id}",
+            headers={"Content-Type": "application/json"},
+            data=json.dumps({"title": long_title}, ensure_ascii=False),
+        ).ok
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("heading", name="故事", exact=True).wait_for()
+        assert_no_horizontal_overflow(page, "desktop-long-title", 1440)
+        assert page.request.patch(
+            f"http://127.0.0.1:8000/api/projects/{project_id}",
+            headers={"Content-Type": "application/json"},
+            data=json.dumps({"title": "雾海灯塔"}, ensure_ascii=False),
+        ).ok
         desktop.close()
 
         mobile = browser.new_context(
@@ -81,7 +110,7 @@ def main() -> None:
         mobile_page.on("pageerror", lambda error: page_errors.append(str(error)))
         mobile_page.goto("http://127.0.0.1:5173", wait_until="domcontentloaded")
         mobile_page.get_by_role("heading", name="故事", exact=True).wait_for()
-        assert_no_horizontal_overflow(mobile_page, "mobile")
+        assert_no_horizontal_overflow(mobile_page, "mobile", 390)
         stage = mobile_page.locator(".stage-frame").bounding_box()
         assert stage is not None and stage["width"] > 140
         mobile_page.screenshot(
