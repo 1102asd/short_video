@@ -23,12 +23,25 @@ Source: `https://github.com/vercel-labs/agent-skills`
 
 Commit: `5a37a6329fbad3666c3207392a6a7c0110e92efb`
 
-License: MIT. The upstream repository and skill metadata declare MIT, but the
-pinned commit does not include a standalone license file in the repository or
-in these skill directories.
+License: MIT, as declared in the upstream `README.md` and in the `SKILL.md`
+metadata where present. The pinned repository does not include a standalone
+root license file, and these vendored skill directories do not add one.
 
 | Skill | Vendored directory | License evidence |
 | --- | --- | --- |
-| `web-design-guidelines` | `.agents/skills/web-design-guidelines/` | Repository README and package metadata |
+| `web-design-guidelines` | `.agents/skills/web-design-guidelines/` | Upstream `README.md` and bundled guidelines license below |
 | `react-best-practices` | `.agents/skills/react-best-practices/` | `SKILL.md` metadata: `license: MIT` |
 | `composition-patterns` | `.agents/skills/composition-patterns/` | `SKILL.md` metadata: `license: MIT` |
+
+### Bundled Web Interface Guidelines
+
+The file `.agents/skills/web-design-guidelines/references/command.md` comes
+from a separately licensed upstream repository:
+
+- Source: `https://github.com/vercel-labs/web-interface-guidelines`
+- Commit: `434b7f91364665f2f733b310ec54809bf8f37937`
+- License: MIT
+- License copy: `.agents/skills/web-design-guidelines/LICENSE`
+
+Copyright (c) 2025 Vercel Labs. The bundled MIT license is reproduced in the
+license copy next to the vendored skill.

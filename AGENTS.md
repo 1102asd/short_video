@@ -23,6 +23,7 @@ Vendored commit: `22f0b463e7a5e579904dd6211a520321035526f7`
 - Use `.agents/skills/react-best-practices/SKILL.md` for React performance, data fetching, bundle size, and rendering constraints.
 - Use `.agents/skills/composition-patterns/SKILL.md` for component architecture, compound components, and state boundaries.
 - Use `.agents/skills/webapp-testing/SKILL.md` for Playwright functional validation, screenshots, and visual acceptance.
+- Start and stop local test servers explicitly in the calling workflow. Do not use `.agents/skills/webapp-testing/scripts/with_server.py` for service lifecycle until its upstream child-process cleanup is fixed.
 
 Frontend skill sources:
 
