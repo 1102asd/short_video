@@ -1,20 +1,26 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Project, utcnow
 from app.adapters.registry import list_models
-from app.models import Job
+from app.models import Job, Project, Scene, utcnow
 from app.schemas import (
+    ImageGenerateRequest,
     JobRead,
     ModelRead,
     ProjectCreate,
     ProjectRead,
     ProjectUpdate,
+    SceneRead,
+    SceneUpdate,
+    SpeechGenerateRequest,
     StoryGenerateRequest,
 )
+from app.services.media import start_image_generation, start_speech_generation
+from app.services.rendering import start_render
 from app.services.story import start_story_generation
 
 router = APIRouter(prefix="/api")
@@ -85,6 +91,56 @@ async def get_job(job_id: str, db: Session = Depends(get_db)) -> Job:
     return job
 
 
+@router.post(
+    "/projects/{project_id}/generate/images",
+    response_model=JobRead,
+    status_code=202,
+)
+async def generate_images(
+    project_id: str,
+    payload: ImageGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    try:
+        return start_image_generation(request.app, project_id, payload.model_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/projects/{project_id}/generate/speech",
+    response_model=JobRead,
+    status_code=202,
+)
+async def generate_speech(
+    project_id: str,
+    payload: SpeechGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    try:
+        return start_speech_generation(request.app, project_id, payload.model_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/projects/{project_id}/render",
+    response_model=JobRead,
+    status_code=202,
+)
+async def render_project(
+    project_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    return start_render(request.app, project_id)
+
+
 @router.get("/projects/{project_id}", response_model=ProjectRead)
 async def get_project(project_id: str, db: Session = Depends(get_db)) -> Project:
     return get_project_or_404(db, project_id)
@@ -109,3 +165,57 @@ async def update_project(
         db.commit()
         db.refresh(project)
     return project
+
+
+@router.patch(
+    "/projects/{project_id}/scenes/{scene_id}",
+    response_model=ProjectRead,
+)
+async def update_scene(
+    project_id: str,
+    scene_id: str,
+    payload: SceneUpdate,
+    db: Session = Depends(get_db),
+) -> Project:
+    project = get_project_or_404(db, project_id)
+    scene = db.get(Scene, scene_id)
+    if scene is None or scene.project_id != project_id:
+        raise HTTPException(status_code=404, detail="镜头不存在")
+    changes = payload.model_dump(exclude_unset=True)
+    if changes:
+        if "image_prompt" in changes:
+            scene.image_url = None
+            scene.status = "pending"
+        if "narration" in changes:
+            scene.audio_url = None
+            scene.audio_duration = None
+        for key, value in changes.items():
+            setattr(scene, key, value)
+        project.revision += 1
+        project.status = "story_ready"
+        project.export_url = None
+        project.subtitle_url = None
+        project.updated_at = utcnow()
+        db.commit()
+        db.refresh(project)
+    return project
+
+
+@router.get("/projects/{project_id}/export")
+async def download_export(
+    project_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    project = get_project_or_404(db, project_id)
+    if not project.export_url:
+        raise HTTPException(status_code=409, detail="成片尚未生成")
+    relative = project.export_url.removeprefix("/media/")
+    output = request.app.state.settings.storage_dir / relative
+    if not output.exists():
+        raise HTTPException(status_code=404, detail="成片文件不存在")
+    return Response(
+        content=output.read_bytes(),
+        media_type="video/mp4",
+        headers={"Content-Disposition": f'attachment; filename="{project.id}.mp4"'},
+    )

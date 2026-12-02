@@ -85,6 +85,14 @@ class StoryGenerateRequest(BaseModel):
     model_id: str = "mock-text"
 
 
+class ImageGenerateRequest(BaseModel):
+    model_id: str = "mock-image"
+
+
+class SpeechGenerateRequest(BaseModel):
+    model_id: str = "mock-speech"
+
+
 class ModelRead(BaseModel):
     id: str
     capability: str

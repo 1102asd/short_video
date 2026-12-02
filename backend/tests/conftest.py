@@ -42,6 +42,9 @@ def client(tmp_path: Path):
         storage_dir=tmp_path / "storage",
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         seed_demo=False,
+        render_width=360,
+        render_height=640,
+        render_fps=12,
     )
     app = create_app(settings)
     yield ASGIClient(app)

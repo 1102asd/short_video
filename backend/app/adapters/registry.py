@@ -3,6 +3,12 @@ from __future__ import annotations
 import os
 
 from app.adapters.base import StoryModel
+from app.adapters.media import (
+    MockImageModel,
+    MockSpeechModel,
+    OpenAICompatibleImageModel,
+    OpenAICompatibleSpeechModel,
+)
 from app.adapters.mock import MockTextModel
 from app.adapters.openai_compatible import OpenAICompatibleTextModel
 from app.schemas import ModelRead
@@ -80,3 +86,25 @@ def resolve_story_model(model_id: str) -> StoryModel:
             raise ValueError("文本模型未配置 OPENAI_API_KEY")
         return model
     raise ValueError(f"模型不存在或未启用：{model_id}")
+
+
+def resolve_image_model(model_id: str):
+    if model_id == "mock-image":
+        return MockImageModel()
+    if model_id == "openai-compatible-image":
+        model = OpenAICompatibleImageModel()
+        if not model.available:
+            raise ValueError("图片模型未配置 OPENAI_API_KEY")
+        return model
+    raise ValueError(f"图片模型不存在或未启用：{model_id}")
+
+
+def resolve_speech_model(model_id: str):
+    if model_id == "mock-speech":
+        return MockSpeechModel()
+    if model_id == "openai-compatible-speech":
+        model = OpenAICompatibleSpeechModel()
+        if not model.available:
+            raise ValueError("配音模型未配置 OPENAI_API_KEY")
+        return model
+    raise ValueError(f"配音模型不存在或未启用：{model_id}")
