@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "output" / "playwright"
+OUTPUT.mkdir(parents=True, exist_ok=True)
+
+
+def assert_no_horizontal_overflow(page, label: str) -> None:
+    metrics = page.evaluate(
+        """() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth
+        })"""
+    )
+    assert metrics["scrollWidth"] <= metrics["innerWidth"] + 1, (
+        f"{label} horizontally overflows: {metrics}"
+    )
+
+
+def main() -> None:
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path="/usr/bin/google-chrome",
+            headless=True,
+            args=["--no-sandbox", "--disable-dev-shm-usage"],
+        )
+
+        desktop = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = desktop.new_page()
+        page.on("console", lambda message: console_errors.append(message.text) if message.type == "error" else None)
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.goto("http://127.0.0.1:5173", wait_until="domcontentloaded")
+        page.get_by_role("heading", name="故事", exact=True).wait_for()
+        assert_no_horizontal_overflow(page, "desktop")
+        page.screenshot(path=str(OUTPUT / "desktop-storyboard.png"), full_page=True)
+
+        page.get_by_role("button", name="镜头 2", exact=True).click()
+        page.get_by_role("heading", name="镜头 02", exact=True).wait_for()
+        page.get_by_role("button", name="模型能力", exact=True).click()
+        page.get_by_role("dialog", name="模型能力").wait_for()
+        page.get_by_role("button", name="关闭模型面板", exact=True).click()
+        page.get_by_role("button", name="合成为成片", exact=True).click()
+        page.wait_for_selector("video", timeout=120_000)
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUTPUT / "desktop-rendered.png"), full_page=True)
+
+        payload = page.evaluate(
+            "async () => (await fetch('/api/projects')).json()"
+        )
+        project = payload[0]
+        assert project["status"] == "rendered", json.dumps(project, ensure_ascii=False)
+        assert project["export_url"]
+        download = page.request.get(
+            f"http://127.0.0.1:5173{project['export_url']}"
+        )
+        assert download.ok
+        assert len(download.body()) > 10_000
+        desktop.close()
+
+        mobile = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+        )
+        mobile_page = mobile.new_page()
+        mobile_page.on(
+            "console",
+            lambda message: console_errors.append(message.text)
+            if message.type == "error"
+            else None,
+        )
+        mobile_page.on("pageerror", lambda error: page_errors.append(str(error)))
+        mobile_page.goto("http://127.0.0.1:5173", wait_until="domcontentloaded")
+        mobile_page.get_by_role("heading", name="故事", exact=True).wait_for()
+        assert_no_horizontal_overflow(mobile_page, "mobile")
+        stage = mobile_page.locator(".stage-frame").bounding_box()
+        assert stage is not None and stage["width"] > 140
+        mobile_page.screenshot(
+            path=str(OUTPUT / "mobile-workbench.png"),
+            full_page=True,
+        )
+        mobile.close()
+        browser.close()
+
+    if page_errors:
+        raise AssertionError(f"page errors: {page_errors}")
+    relevant_console_errors = [
+        error
+        for error in console_errors
+        if "favicon" not in error.lower() and "failed to load resource" not in error.lower()
+    ]
+    if relevant_console_errors:
+        raise AssertionError(f"console errors: {relevant_console_errors}")
+
+    print(f"screenshots: {OUTPUT}")
+
+
+if __name__ == "__main__":
+    main()
