@@ -114,6 +114,60 @@ class ModelRead(BaseModel):
     display_name: str
     protocol: str
     available: bool
+    model: str | None = None
+    is_default: bool = False
+
+
+class ProviderRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    capability: str
+    vendor: str
+    display_name: str
+    protocol: str
+    base_url: str | None = None
+    model: str | None = None
+    has_api_key: bool = False
+    headers_json: str
+    options_json: str
+    enabled: bool
+    is_default: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProviderCreate(BaseModel):
+    capability: str = Field(max_length=20)
+    vendor: str = Field(default="custom", max_length=60)
+    display_name: str = Field(min_length=1, max_length=120)
+    protocol: str = Field(min_length=1, max_length=80)
+    base_url: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=160)
+    api_key: str | None = Field(default=None, max_length=4000)
+    headers_json: str = "{}"
+    options_json: str = "{}"
+    enabled: bool = True
+    is_default: bool = False
+
+
+class ProviderUpdate(BaseModel):
+    capability: str | None = Field(default=None, max_length=20)
+    vendor: str | None = Field(default=None, max_length=60)
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    protocol: str | None = Field(default=None, min_length=1, max_length=80)
+    base_url: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=160)
+    api_key: str | None = Field(default=None, max_length=4000)
+    headers_json: str | None = None
+    options_json: str | None = None
+    enabled: bool | None = None
+    is_default: bool | None = None
+
+
+class ProviderTestResult(BaseModel):
+    ok: bool
+    message: str
 
 
 class AssetRead(BaseModel):
@@ -193,6 +247,9 @@ class TimelineGenerateRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
     template_id: str = Field(default="general", max_length=40)
     target_duration: int = Field(default=60, ge=10, le=600)
+    text_model_id: str | None = None
+    image_model_id: str | None = None
+    speech_model_id: str | None = None
 
 
 class ImageAssetGenerateRequest(BaseModel):

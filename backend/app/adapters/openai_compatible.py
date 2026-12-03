@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 
 import httpx
@@ -16,10 +15,19 @@ from app.adapters.base import (
 
 
 class OpenAICompatibleTextModel:
-    def __init__(self) -> None:
-        self.api_key = os.getenv("OPENAI_API_KEY", "")
-        self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        self.model = os.getenv("OPENAI_TEXT_MODEL", "gpt-4.1-mini")
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        headers: dict[str, str] | None = None,
+        options: dict | None = None,
+    ) -> None:
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.headers = headers or {}
+        self.options = options or {}
 
     @property
     def available(self) -> bool:
@@ -27,7 +35,7 @@ class OpenAICompatibleTextModel:
 
     def generate_story(self, request: StoryRequest) -> StoryDraft:
         if not self.available:
-            raise ModelUnavailableError("OpenAI 兼容文本模型未配置 OPENAI_API_KEY")
+            raise ModelUnavailableError("OpenAI 兼容文本模型未配置完整")
 
         scene_count = 8 if request.target_duration <= 120 else 10
         prompt = (
@@ -46,13 +54,16 @@ class OpenAICompatibleTextModel:
                 {"role": "user", "content": prompt},
             ],
             "response_format": {"type": "json_object"},
-            "temperature": 0.8,
+            "temperature": float(self.options.get("temperature", 0.8)),
         }
         try:
             with httpx.Client(timeout=90) as client:
                 response = client.post(
                     f"{self.base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        **self.headers,
+                    },
                     json=payload,
                 )
                 response.raise_for_status()

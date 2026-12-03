@@ -92,7 +92,7 @@ def generate_image_asset(
     model_id: str,
     settings,
 ) -> Asset:
-    model = resolve_image_model(model_id)
+    model = resolve_image_model(session, model_id, settings)
     asset_id = str(uuid.uuid4())
     target = (
         settings.projects_dir
@@ -138,7 +138,7 @@ def generate_speech_asset(
     model_id: str,
     settings,
 ) -> Asset:
-    model = resolve_speech_model(model_id)
+    model = resolve_speech_model(session, model_id, settings)
     asset_id = str(uuid.uuid4())
     extension = ".wav" if model.__class__.__name__ == "MockSpeechModel" else ".mp3"
     target = (

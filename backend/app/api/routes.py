@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.registry import list_models
-from app.models import Asset, Job, Project, Scene, TimelineClip, utcnow
+from app.models import Asset, Job, Project, ProviderConfig, Scene, TimelineClip, utcnow
 from app.schemas import (
     AssetRead,
     ImageAssetGenerateRequest,
@@ -16,6 +16,10 @@ from app.schemas import (
     ProjectCreate,
     ProjectRead,
     ProjectUpdate,
+    ProviderCreate,
+    ProviderRead,
+    ProviderTestResult,
+    ProviderUpdate,
     SceneRead,
     SceneUpdate,
     SpeechGenerateRequest,
@@ -28,6 +32,13 @@ from app.schemas import (
     TimelineSplitRequest,
 )
 from app.services.assets import generate_image_asset, generate_speech_asset, upload_asset
+from app.services.providers import (
+    create_provider,
+    delete_provider,
+    list_providers,
+    test_provider,
+    update_provider,
+)
 from app.services.media import (
     start_image_generation,
     start_scene_image_generation,
@@ -68,8 +79,65 @@ async def health() -> dict[str, str]:
 
 
 @router.get("/models", response_model=list[ModelRead])
-async def models() -> list[ModelRead]:
-    return list_models()
+async def models(db: Session = Depends(get_db)) -> list[ModelRead]:
+    return list_models(db)
+
+
+@router.get("/providers", response_model=list[ProviderRead])
+async def providers(db: Session = Depends(get_db)) -> list[ProviderRead]:
+    return list_providers(db)
+
+
+@router.post("/providers", response_model=ProviderRead, status_code=201)
+async def create_model_provider(
+    payload: ProviderCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> ProviderRead:
+    return create_provider(db, payload, request.app.state.settings)
+
+
+@router.patch("/providers/{provider_id}", response_model=ProviderRead)
+async def update_model_provider(
+    provider_id: str,
+    payload: ProviderUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> ProviderRead:
+    provider = db.get(ProviderConfig, provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="模型配置不存在")
+    try:
+        return update_provider(db, provider, payload, request.app.state.settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/providers/{provider_id}", status_code=204)
+async def delete_model_provider(
+    provider_id: str,
+    db: Session = Depends(get_db),
+) -> Response:
+    provider = db.get(ProviderConfig, provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="模型配置不存在")
+    delete_provider(db, provider)
+    return Response(status_code=204)
+
+
+@router.post("/providers/{provider_id}/test", response_model=ProviderTestResult)
+async def test_model_provider(
+    provider_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> ProviderTestResult:
+    provider = db.get(ProviderConfig, provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="模型配置不存在")
+    try:
+        return test_provider(provider, request.app.state.settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post(
@@ -160,6 +228,9 @@ async def generate_project_timeline(
         payload.prompt,
         payload.template_id,
         payload.target_duration,
+        payload.text_model_id,
+        payload.image_model_id,
+        payload.speech_model_id,
     )
 
 

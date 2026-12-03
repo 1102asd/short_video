@@ -1426,6 +1426,148 @@ input[type="range"] {
   }
 }
 
+.provider-modal {
+  width: min(880px, 100%);
+}
+
+.model-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.provider-message {
+  margin: 12px 20px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--paper-dim);
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 11px;
+}
+
+.provider-groups {
+  grid-template-columns: 1fr;
+}
+
+.provider-group {
+  border-right: 0 !important;
+}
+
+.provider-row {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.provider-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px;
+  border: 0;
+  color: var(--paper-dim);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.provider-main.is-selected {
+  color: var(--gold);
+}
+
+.provider-main:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.provider-main span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.provider-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.provider-main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.provider-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.provider-actions .icon-button {
+  width: 30px;
+  height: 30px;
+}
+
+.provider-default {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--gold);
+  font-size: 10px;
+}
+
+.provider-editor {
+  padding: 18px 20px 22px;
+}
+
+.provider-checkboxes {
+  display: flex;
+  gap: 18px;
+  margin: 4px 0 18px;
+  color: var(--paper-dim);
+  font-size: 12px;
+}
+
+.provider-checkboxes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.provider-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 620px) {
+  .provider-modal {
+    max-height: 92vh;
+  }
+
+  .provider-row {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 8px 0;
+  }
+
+  .provider-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

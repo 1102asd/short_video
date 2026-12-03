@@ -13,8 +13,9 @@ from app.services.jobs import enqueue_job, ensure_current_revision
 
 
 def start_image_generation(app, project_id: str, model_id: str) -> Job:
-    model = resolve_image_model(model_id)
     settings = app.state.settings
+    with app.state.session_factory() as session:
+        model = resolve_image_model(session, model_id, settings)
     return enqueue_job(
         app,
         project_id,
@@ -31,8 +32,9 @@ def start_scene_image_generation(
     scene_id: str,
     model_id: str,
 ) -> Job:
-    model = resolve_image_model(model_id)
     settings = app.state.settings
+    with app.state.session_factory() as session:
+        model = resolve_image_model(session, model_id, settings)
     return enqueue_job(
         app,
         project_id,
@@ -44,8 +46,9 @@ def start_scene_image_generation(
 
 
 def start_speech_generation(app, project_id: str, model_id: str) -> Job:
-    model = resolve_speech_model(model_id)
     settings = app.state.settings
+    with app.state.session_factory() as session:
+        model = resolve_speech_model(session, model_id, settings)
     return enqueue_job(
         app,
         project_id,

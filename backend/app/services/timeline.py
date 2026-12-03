@@ -5,8 +5,12 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.adapters.base import StoryRequest
-from app.adapters.media import ImageRequest, MockImageModel, MockSpeechModel, SpeechRequest
-from app.adapters.mock import MockTextModel
+from app.adapters.media import ImageRequest, SpeechRequest
+from app.adapters.registry import (
+    resolve_image_model,
+    resolve_speech_model,
+    resolve_story_model,
+)
 from app.models import Asset, Job, Project, TimelineClip, utcnow
 from app.services.jobs import enqueue_job, ensure_current_revision
 from app.services.media import _media_url
@@ -18,6 +22,9 @@ def start_timeline_generation(
     prompt: str,
     template_id: str,
     target_duration: int,
+    text_model_id: str | None = None,
+    image_model_id: str | None = None,
+    speech_model_id: str | None = None,
 ) -> Job:
     settings = app.state.settings
     return enqueue_job(
@@ -32,6 +39,9 @@ def start_timeline_generation(
             prompt,
             template_id,
             target_duration,
+            text_model_id,
+            image_model_id,
+            speech_model_id,
         ),
     )
 
@@ -44,11 +54,14 @@ def _generate_timeline(
     prompt: str,
     template_id: str,
     target_duration: int,
+    text_model_id: str | None,
+    image_model_id: str | None,
+    speech_model_id: str | None,
 ) -> None:
     job.progress = 10
     job.message = "正在生成镜头结构"
     session.commit()
-    draft = MockTextModel().generate_story(
+    draft = resolve_story_model(session, text_model_id, settings).generate_story(
         StoryRequest(
             title=project.title,
             premise=prompt,
@@ -57,8 +70,8 @@ def _generate_timeline(
             target_duration=target_duration,
         )
     )
-    image_model = MockImageModel()
-    speech_model = MockSpeechModel()
+    image_model = resolve_image_model(session, image_model_id, settings)
+    speech_model = resolve_speech_model(session, speech_model_id, settings)
     run_id = str(uuid.uuid4())
     base_dir = settings.projects_dir / project.id / "generated" / run_id
     assets: list[Asset] = []

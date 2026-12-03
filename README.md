@@ -52,18 +52,20 @@ cd ..
 
 ## 真实模型
 
-密钥只从后端环境变量读取：
+模型不再依赖启动环境变量。右上角“模型能力”打开配置面板，可以添加多个厂商：
 
-```bash
-export OPENAI_API_KEY="..."
-export OPENAI_BASE_URL="https://api.openai.com/v1"
-export OPENAI_TEXT_MODEL="gpt-4.1-mini"
-export OPENAI_IMAGE_MODEL="gpt-image-1"
-export OPENAI_SPEECH_MODEL="gpt-4o-mini-tts"
-```
+- 文本：`openai_chat`、`anthropic_messages`、`gemini_generate_content`
+- 图片：`openai_images`
+- 配音：`openai_speech`
+- 视频：`custom_video` 配置入口
 
-右上角“模型能力”面板可选择文本、图片和配音模型。兼容 OpenAI Chat
-Completions、Images 和 Audio Speech 协议的供应商只需替换基础地址与模型名。
+每个配置包含能力、协议、厂商、Base URL、模型名、API Key、请求头和扩展参数。
+API Key 使用服务端本地密钥加密后写入 SQLite，查询接口只返回“是否已配置”，
+不会把明文密钥发回浏览器。
+
+DeepSeek、通义、Moonshot、OpenRouter、自建网关等 OpenAI 兼容供应商，可以选择
+`openai_chat` 并填写各自的 Base URL 和模型名。可以同时保存多个厂商，并把其中一个
+设为某类能力的默认模型。
 
 ## 测试
 

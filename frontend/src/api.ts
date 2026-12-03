@@ -1,4 +1,11 @@
-import type { Asset, Job, ModelInfo, Project, TimelineClip } from "./types";
+import type {
+  Asset,
+  Job,
+  ModelInfo,
+  Project,
+  ProviderConfig,
+  TimelineClip
+} from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -133,14 +140,20 @@ export const api = {
   generateTimeline: (
     projectId: string,
     prompt: string,
-    targetDuration: number
+    targetDuration: number,
+    modelIds?: {
+      text_model_id: string;
+      image_model_id: string;
+      speech_model_id: string;
+    }
   ) =>
     request<Job>(`/api/projects/${projectId}/generate/timeline`, {
       method: "POST",
       body: JSON.stringify({
         prompt,
         template_id: "general",
-        target_duration: targetDuration
+        target_duration: targetDuration,
+        ...modelIds
       })
     }),
   createClip: (
@@ -190,8 +203,40 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ at })
       }
+    ),
+  listProviders: () => request<ProviderConfig[]>("/api/providers"),
+  createProvider: (payload: ProviderPayload) =>
+    request<ProviderConfig>("/api/providers", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  updateProvider: (providerId: string, payload: Partial<ProviderPayload>) =>
+    request<ProviderConfig>(`/api/providers/${providerId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  deleteProvider: (providerId: string) =>
+    request<void>(`/api/providers/${providerId}`, { method: "DELETE" }),
+  testProvider: (providerId: string) =>
+    request<{ ok: boolean; message: string }>(
+      `/api/providers/${providerId}/test`,
+      { method: "POST" }
     )
 };
+
+export interface ProviderPayload {
+  capability: string;
+  vendor: string;
+  display_name: string;
+  protocol: string;
+  base_url?: string | null;
+  model?: string | null;
+  api_key?: string | null;
+  headers_json: string;
+  options_json: string;
+  enabled: boolean;
+  is_default: boolean;
+}
 
 export function exportUrl(projectId: string): string {
   return `${API_BASE}/api/projects/${projectId}/export`;

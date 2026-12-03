@@ -35,6 +35,7 @@ interface EditorContextValue {
   selectedAsset: Asset | null;
   models: ModelInfo[];
   selectedModels: Record<ModelCapability, string>;
+  refreshModels: () => Promise<void>;
   job: Job | null;
   loading: boolean;
   busy: boolean;
@@ -92,7 +93,17 @@ function preferredModels(models: ModelInfo[]): Record<ModelCapability, string> {
     const available = models.find(
       (model) => model.capability === capability && model.available
     );
-    selection[capability] = mock?.id ?? available?.id ?? selection[capability];
+    const selectedDefault = models.find(
+      (model) =>
+        model.capability === capability &&
+        model.available &&
+        model.is_default
+    );
+    selection[capability] =
+      selectedDefault?.id ??
+      mock?.id ??
+      available?.id ??
+      selection[capability];
   }
   return selection;
 }
@@ -307,6 +318,26 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     [models]
   );
 
+  const refreshModels = useCallback(async () => {
+    const loadedModels = await api.listModels();
+    setModels(loadedModels);
+    setSelectedModels((current) => {
+      const next = { ...current };
+      for (const capability of Object.keys(next) as ModelCapability[]) {
+        const stillAvailable = loadedModels.some(
+          (model) =>
+            model.id === next[capability] &&
+            model.capability === capability &&
+            model.available
+        );
+        if (!stillAvailable) {
+          next[capability] = preferredModels(loadedModels)[capability];
+        }
+      }
+      return next;
+    });
+  }, []);
+
   const run = useCallback(async (task: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -400,11 +431,16 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         const started = await api.generateTimeline(
           projectRef.current.id,
           prompt,
-          duration
+          duration,
+          {
+            text_model_id: selectedModels.text,
+            image_model_id: selectedModels.image,
+            speech_model_id: selectedModels.speech
+          }
         );
         if (activeProjectId.current === started.project_id) setJob(started);
       }),
-    [run]
+    [run, selectedModels.image, selectedModels.speech, selectedModels.text]
   );
 
   const addAssetToTimeline = useCallback(
@@ -544,6 +580,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
         project?.assets.find((asset) => asset.id === selectedAssetId) ?? null,
       models,
       selectedModels,
+      refreshModels,
       job,
       loading,
       busy,
@@ -579,6 +616,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       selectedAssetId,
       models,
       selectedModels,
+      refreshModels,
       job,
       loading,
       busy,

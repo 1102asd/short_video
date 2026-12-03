@@ -71,6 +71,7 @@ function EditorWorkspace() {
         models={editor.models}
         selectedModels={editor.selectedModels}
         onSelectModel={editor.selectModel}
+        onModelsChanged={editor.refreshModels}
         onClose={() => setModelsOpen(false)}
       />
       <NewProjectDialog

@@ -25,7 +25,9 @@ describe("groupModels", () => {
         provider: "mock",
         display_name: "离线文本",
         protocol: "local",
-        available: true
+        available: true,
+        model: null,
+        is_default: true
       },
       {
         id: "mock-image",
@@ -33,7 +35,9 @@ describe("groupModels", () => {
         provider: "mock",
         display_name: "离线图片",
         protocol: "local",
-        available: true
+        available: true,
+        model: null,
+        is_default: true
       }
     ]);
     expect(grouped.text).toHaveLength(1);

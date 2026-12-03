@@ -9,7 +9,9 @@ from app.services.jobs import enqueue_job, ensure_current_revision
 
 
 def start_story_generation(app, project_id: str, model_id: str) -> Job:
-    model = resolve_story_model(model_id)
+    settings = app.state.settings
+    with app.state.session_factory() as session:
+        model = resolve_story_model(session, model_id, settings)
     return enqueue_job(
         app,
         project_id,

@@ -69,9 +69,28 @@ export interface ModelInfo {
   display_name: string;
   protocol: string;
   available: boolean;
+  model: string | null;
+  is_default: boolean;
 }
 
 export type ModelCapability = ModelInfo["capability"];
+
+export interface ProviderConfig {
+  id: string;
+  capability: ModelCapability;
+  vendor: string;
+  display_name: string;
+  protocol: string;
+  base_url: string | null;
+  model: string | null;
+  has_api_key: boolean;
+  headers_json: string;
+  options_json: string;
+  enabled: boolean;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface Asset {
   id: string;

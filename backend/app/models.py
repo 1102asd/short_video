@@ -169,3 +169,24 @@ class TimelineClip(Base):
     )
 
     project: Mapped[Project] = relationship(back_populates="clips")
+
+
+class ProviderConfig(Base):
+    __tablename__ = "provider_configs"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True, default=new_id)
+    capability: Mapped[str] = mapped_column(String(20))
+    vendor: Mapped[str] = mapped_column(String(60), default="custom")
+    display_name: Mapped[str] = mapped_column(String(120))
+    protocol: Mapped[str] = mapped_column(String(80))
+    base_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    headers_json: Mapped[str] = mapped_column(Text, default="{}")
+    options_json: Mapped[str] = mapped_column(Text, default="{}")
+    enabled: Mapped[int] = mapped_column(Integer, default=1)
+    is_default: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )

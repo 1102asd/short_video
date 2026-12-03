@@ -15,6 +15,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine, session_factory = create_engine_and_session(settings)
     Base.metadata.create_all(engine)
     ensure_runtime_schema(engine)
+    from app.services.providers import ensure_default_providers
+
+    ensure_default_providers(session_factory)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

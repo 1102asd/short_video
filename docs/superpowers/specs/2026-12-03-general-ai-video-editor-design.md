@@ -67,6 +67,18 @@
 - `POST /api/projects/{id}/clips/{clip_id}/split`
 - `POST /api/projects/{id}/render`
 
+## 多厂商模型配置
+
+模型配置不依赖环境变量，保存在 SQLite 的 `provider_configs` 表中，可通过界面
+新增、编辑、删除、测试和设为默认。
+
+- 每个配置包含能力、厂商、协议、Base URL、模型名、API Key、请求头和扩展参数。
+- API Key 使用服务端本地密钥加密后保存，查询接口只返回 `has_api_key`。
+- 文本协议支持 OpenAI 兼容、Anthropic Messages 和 Gemini generateContent。
+- 图片和配音首版支持 OpenAI 兼容协议，OpenAI 兼容网关可覆盖大量厂商。
+- 视频能力保留 custom video 配置入口。
+- 时间轴快速成片会显式使用当前选中的文本、图片和配音模型。
+
 ## 渲染规则
 
 - 主视频轨按 start_time 排序；空档用黑场补齐。

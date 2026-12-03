@@ -59,7 +59,16 @@ def main() -> None:
         page.screenshot(path=str(OUTPUT / "desktop-editor.png"), full_page=True)
 
         page.get_by_role("button", name="模型能力", exact=True).click()
-        page.get_by_role("dialog", name="模型能力").wait_for()
+        page.get_by_role("dialog", name="模型配置").wait_for()
+        page.get_by_role("button", name="添加模型", exact=True).click()
+        page.locator("#provider-name").fill("E2E DeepSeek")
+        page.locator("#provider-vendor").fill("deepseek")
+        page.locator("#provider-protocol").select_option("openai_chat")
+        page.locator("#provider-base-url").fill("https://api.deepseek.com/v1")
+        page.locator("#provider-model").fill("deepseek-chat")
+        page.locator("#provider-api-key").fill("sk-e2e-secret")
+        page.get_by_role("button", name="保存模型", exact=True).click()
+        page.get_by_text("E2E DeepSeek", exact=True).wait_for()
         page.get_by_role("button", name="关闭模型面板", exact=True).click()
 
         page.locator('input[type="file"]').set_input_files(str(upload_path))

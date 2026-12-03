@@ -223,10 +223,19 @@ class MockSpeechModel:
 
 
 class OpenAICompatibleImageModel:
-    def __init__(self) -> None:
-        self.api_key = os.getenv("OPENAI_API_KEY", "")
-        self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        self.model = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        headers: dict[str, str] | None = None,
+        options: dict | None = None,
+    ) -> None:
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.headers = headers or {}
+        self.options = options or {}
 
     @property
     def available(self) -> bool:
@@ -234,16 +243,19 @@ class OpenAICompatibleImageModel:
 
     def generate_image(self, request: ImageRequest) -> MediaResult:
         if not self.available:
-            raise ModelUnavailableError("OpenAI 兼容图片模型未配置 OPENAI_API_KEY")
+            raise ModelUnavailableError("OpenAI 兼容图片模型未配置完整")
         try:
             with httpx.Client(timeout=180) as client:
                 response = client.post(
                     f"{self.base_url}/images/generations",
-                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        **self.headers,
+                    },
                     json={
                         "model": self.model,
                         "prompt": request.prompt,
-                        "size": "1024x1536",
+                        "size": self.options.get("size", "1024x1536"),
                     },
                 )
                 response.raise_for_status()
@@ -266,10 +278,19 @@ class OpenAICompatibleImageModel:
 
 
 class OpenAICompatibleSpeechModel:
-    def __init__(self) -> None:
-        self.api_key = os.getenv("OPENAI_API_KEY", "")
-        self.base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        self.model = os.getenv("OPENAI_SPEECH_MODEL", "gpt-4o-mini-tts")
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        headers: dict[str, str] | None = None,
+        options: dict | None = None,
+    ) -> None:
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.headers = headers or {}
+        self.options = options or {}
 
     @property
     def available(self) -> bool:
@@ -277,15 +298,18 @@ class OpenAICompatibleSpeechModel:
 
     def synthesize(self, request: SpeechRequest) -> MediaResult:
         if not self.available:
-            raise ModelUnavailableError("OpenAI 兼容配音模型未配置 OPENAI_API_KEY")
+            raise ModelUnavailableError("OpenAI 兼容配音模型未配置完整")
         try:
             with httpx.Client(timeout=180) as client:
                 response = client.post(
                     f"{self.base_url}/audio/speech",
-                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        **self.headers,
+                    },
                     json={
                         "model": self.model,
-                        "voice": request.voice,
+                        "voice": self.options.get("voice", request.voice),
                         "input": request.text,
                         "response_format": "mp3",
                         "speed": request.speed,
