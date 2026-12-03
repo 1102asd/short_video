@@ -1,46 +1,35 @@
 import {
   Aperture,
   Download,
+  Film,
   Plus,
-  Settings2,
-  Sparkles
+  Settings2
 } from "lucide-react";
 
-import type { Job, Project } from "../types";
-import { statusLabel } from "../utils";
+import { useEditor } from "./EditorProvider";
+import { formatDuration, statusLabel } from "../utils";
 
-interface WorkbenchHeaderProps {
-  project: Project;
-  projects: Project[];
-  job: Job | null;
-  busy: boolean;
-  onSelectProject: (projectId: string) => void;
-  onNewProject: () => void;
+interface EditorHeaderProps {
   onOpenModels: () => void;
-  onRender: () => void;
+  onNewProject: () => void;
 }
 
-export function WorkbenchHeader({
-  project,
-  projects,
-  job,
-  busy,
-  onSelectProject,
-  onNewProject,
-  onOpenModels,
-  onRender
-}: WorkbenchHeaderProps) {
-  const jobRunning = job?.status === "queued" || job?.status === "running";
+export function EditorHeader({ onOpenModels, onNewProject }: EditorHeaderProps) {
+  const editor = useEditor();
+  const project = editor.project;
+  if (!project) return null;
+  const running = editor.job?.status === "queued" || editor.job?.status === "running";
+  const canRender = project.clips.some((clip) => clip.track === "primary");
 
   return (
-    <header className="app-header">
+    <header className="app-header editor-header">
       <div className="brand-block">
         <span className="brand-mark" aria-hidden="true">
           <Aperture size={20} strokeWidth={1.7} />
         </span>
         <div>
           <strong>幕间</strong>
-          <span>故事短视频创作台</span>
+          <span>AI 视频生成与剪辑</span>
         </div>
       </div>
 
@@ -52,9 +41,9 @@ export function WorkbenchHeader({
           id="project-switcher"
           name="project"
           value={project.id}
-          onChange={(event) => onSelectProject(event.target.value)}
+          onChange={(event) => editor.selectProject(event.target.value)}
         >
-          {projects.map((item) => (
+          {editor.projects.map((item) => (
             <option key={item.id} value={item.id}>
               {item.title}
             </option>
@@ -64,12 +53,20 @@ export function WorkbenchHeader({
         <span className="project-status">{statusLabel(project.status)}</span>
       </div>
 
+      <div className="editor-header-meta">
+        <span>{project.aspect_ratio}</span>
+        <span>{formatDuration(editor.totalDuration)}</span>
+        {editor.job && running ? (
+          <span className="job-mini">{editor.job.message} {editor.job.progress}%</span>
+        ) : null}
+      </div>
+
       <div className="header-actions">
         <button
           className="icon-button"
           type="button"
-          title="新建故事"
-          aria-label="新建故事"
+          title="新建项目"
+          aria-label="新建项目"
           onClick={onNewProject}
         >
           <Plus size={18} />
@@ -86,11 +83,11 @@ export function WorkbenchHeader({
         <button
           className="button button-primary"
           type="button"
-          disabled={busy || jobRunning || project.scenes.length === 0}
-          onClick={onRender}
+          disabled={editor.busy || running || !canRender}
+          onClick={() => void editor.render()}
         >
-          <Sparkles size={16} />
-          {project.export_url ? "重新合成" : "生成成片"}
+          <Film size={16} />
+          {project.export_url ? "重新导出" : "导出成片"}
         </button>
         <a
           className={`button button-quiet ${project.export_url ? "" : "is-disabled"}`}
@@ -99,7 +96,7 @@ export function WorkbenchHeader({
           download
         >
           <Download size={16} />
-          导出
+          下载
         </a>
       </div>
     </header>

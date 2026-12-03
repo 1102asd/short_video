@@ -1,4 +1,4 @@
-import type { Job, ModelInfo, Project } from "./types";
+import type { Asset, Job, ModelInfo, Project, TimelineClip } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
@@ -14,7 +14,7 @@ export class APIError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (init?.body && !headers.has("Content-Type")) {
+  if (typeof init?.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
@@ -41,6 +41,10 @@ export const api = {
     genre: string;
     tone: string;
     target_duration: number;
+    aspect_ratio?: string;
+    width?: number;
+    height?: number;
+    template_id?: string;
   }) =>
     request<Project>("/api/projects", {
       method: "POST",
@@ -99,6 +103,94 @@ export const api = {
   listProjectJobs: (projectId: string, limit = 10) =>
     request<Job[]>(`/api/projects/${projectId}/jobs?limit=${limit}`),
   listModels: () => request<ModelInfo[]>("/api/models")
+  ,
+  uploadAsset: (projectId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<Asset>(`/api/projects/${projectId}/assets/upload`, {
+      method: "POST",
+      body: form
+    });
+  },
+  generateImageAsset: (
+    projectId: string,
+    prompt: string,
+    modelId: string
+  ) =>
+    request<Asset>(`/api/projects/${projectId}/assets/generate/image`, {
+      method: "POST",
+      body: JSON.stringify({ prompt, model_id: modelId })
+    }),
+  generateSpeechAsset: (
+    projectId: string,
+    text: string,
+    modelId: string
+  ) =>
+    request<Asset>(`/api/projects/${projectId}/assets/generate/speech`, {
+      method: "POST",
+      body: JSON.stringify({ text, model_id: modelId })
+    }),
+  generateTimeline: (
+    projectId: string,
+    prompt: string,
+    targetDuration: number
+  ) =>
+    request<Job>(`/api/projects/${projectId}/generate/timeline`, {
+      method: "POST",
+      body: JSON.stringify({
+        prompt,
+        template_id: "general",
+        target_duration: targetDuration
+      })
+    }),
+  createClip: (
+    projectId: string,
+    payload: {
+      asset_id?: string | null;
+      track: string;
+      kind: string;
+      name?: string;
+      start_time: number;
+      duration: number;
+      source_in?: number;
+      source_url?: string | null;
+      text?: string;
+      style_json?: string;
+      volume?: number;
+      opacity?: number;
+      transition?: string;
+    }
+  ) =>
+    request<TimelineClip>(`/api/projects/${projectId}/clips`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  updateClip: (
+    projectId: string,
+    clipId: string,
+    payload: Partial<
+      Pick<
+        TimelineClip,
+        "start_time" | "duration" | "source_in" | "track" | "name" | "text" | "volume" | "opacity" | "transition"
+      >
+    >
+  ) =>
+    request<TimelineClip>(`/api/projects/${projectId}/clips/${clipId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    }),
+  deleteClip: (projectId: string, clipId: string) =>
+    request<void>(`/api/projects/${projectId}/clips/${clipId}`, {
+      method: "DELETE"
+    }),
+  splitClip: (projectId: string, clipId: string, at: number) =>
+    request<TimelineClip[]>(
+      `/api/projects/${projectId}/clips/${clipId}/split`,
+      {
+        method: "POST",
+        body: JSON.stringify({ at })
+      }
+    )
 };
 
 export function exportUrl(projectId: string): string {

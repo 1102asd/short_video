@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.registry import list_models
-from app.models import Job, Project, Scene, utcnow
+from app.models import Asset, Job, Project, Scene, TimelineClip, utcnow
 from app.schemas import (
+    AssetRead,
+    ImageAssetGenerateRequest,
     ImageGenerateRequest,
     JobRead,
     ModelRead,
@@ -17,8 +19,15 @@ from app.schemas import (
     SceneRead,
     SceneUpdate,
     SpeechGenerateRequest,
+    SpeechAssetGenerateRequest,
     StoryGenerateRequest,
+    TimelineClipCreate,
+    TimelineClipRead,
+    TimelineClipUpdate,
+    TimelineGenerateRequest,
+    TimelineSplitRequest,
 )
+from app.services.assets import generate_image_asset, generate_speech_asset, upload_asset
 from app.services.media import (
     start_image_generation,
     start_scene_image_generation,
@@ -26,6 +35,7 @@ from app.services.media import (
 )
 from app.services.rendering import start_render
 from app.services.story import start_story_generation
+from app.services.timeline import start_timeline_generation
 
 router = APIRouter(prefix="/api")
 
@@ -45,6 +55,13 @@ def get_project_or_404(db: Session, project_id: str) -> Project:
     return project
 
 
+def get_clip_or_404(db: Session, project_id: str, clip_id: str) -> TimelineClip:
+    clip = db.get(TimelineClip, clip_id)
+    if clip is None or clip.project_id != project_id:
+        raise HTTPException(status_code=404, detail="片段不存在")
+    return clip
+
+
 @router.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "mujian"}
@@ -53,6 +70,97 @@ async def health() -> dict[str, str]:
 @router.get("/models", response_model=list[ModelRead])
 async def models() -> list[ModelRead]:
     return list_models()
+
+
+@router.post(
+    "/projects/{project_id}/assets/upload",
+    response_model=AssetRead,
+    status_code=201,
+)
+async def upload_project_asset(
+    project_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+) -> Asset:
+    project = get_project_or_404(db, project_id)
+    return upload_asset(db, project, file, request.app.state.settings)
+
+
+@router.get("/projects/{project_id}/assets", response_model=list[AssetRead])
+async def list_project_assets(
+    project_id: str,
+    db: Session = Depends(get_db),
+) -> list[Asset]:
+    get_project_or_404(db, project_id)
+    return list(
+        db.scalars(
+            select(Asset)
+            .where(Asset.project_id == project_id)
+            .order_by(Asset.created_at.desc())
+        ).all()
+    )
+
+
+@router.post(
+    "/projects/{project_id}/assets/generate/image",
+    response_model=AssetRead,
+    status_code=201,
+)
+async def generate_project_image_asset(
+    project_id: str,
+    payload: ImageAssetGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Asset:
+    project = get_project_or_404(db, project_id)
+    try:
+        return generate_image_asset(
+            db, project, payload.prompt, payload.model_id, request.app.state.settings
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/projects/{project_id}/assets/generate/speech",
+    response_model=AssetRead,
+    status_code=201,
+)
+async def generate_project_speech_asset(
+    project_id: str,
+    payload: SpeechAssetGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Asset:
+    project = get_project_or_404(db, project_id)
+    try:
+        return generate_speech_asset(
+            db, project, payload.text, payload.model_id, request.app.state.settings
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/projects/{project_id}/generate/timeline",
+    response_model=JobRead,
+    status_code=202,
+)
+async def generate_project_timeline(
+    project_id: str,
+    payload: TimelineGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    return start_timeline_generation(
+        request.app,
+        project_id,
+        payload.prompt,
+        payload.template_id,
+        payload.target_duration,
+    )
 
 
 @router.get("/projects", response_model=list[ProjectRead])
@@ -247,6 +355,136 @@ async def update_scene(
         db.commit()
         db.refresh(project)
     return project
+
+
+@router.post(
+    "/projects/{project_id}/clips",
+    response_model=TimelineClipRead,
+    status_code=201,
+)
+async def create_timeline_clip(
+    project_id: str,
+    payload: TimelineClipCreate,
+    db: Session = Depends(get_db),
+) -> TimelineClip:
+    project = get_project_or_404(db, project_id)
+    if payload.track not in {"primary", "overlay", "text", "audio"}:
+        raise HTTPException(status_code=400, detail="未知轨道类型")
+    asset = None
+    if payload.asset_id:
+        asset = db.get(Asset, payload.asset_id)
+        if asset is None or asset.project_id != project_id:
+            raise HTTPException(status_code=404, detail="素材不存在")
+    clip = TimelineClip(
+        project_id=project_id,
+        asset_id=asset.id if asset else None,
+        track=payload.track,
+        kind=payload.kind or (asset.kind if asset else "image"),
+        name=payload.name or (asset.name if asset else "片段"),
+        start_time=payload.start_time,
+        duration=payload.duration,
+        source_in=payload.source_in,
+        source_url=asset.url if asset else payload.source_url,
+        text=payload.text,
+        style_json=payload.style_json,
+        volume=payload.volume,
+        opacity=payload.opacity,
+        transition=payload.transition,
+    )
+    db.add(clip)
+    project.revision += 1
+    project.export_url = None
+    project.status = "timeline_ready"
+    project.updated_at = utcnow()
+    db.commit()
+    db.refresh(clip)
+    return clip
+
+
+@router.patch(
+    "/projects/{project_id}/clips/{clip_id}",
+    response_model=TimelineClipRead,
+)
+async def update_timeline_clip(
+    project_id: str,
+    clip_id: str,
+    payload: TimelineClipUpdate,
+    db: Session = Depends(get_db),
+) -> TimelineClip:
+    project = get_project_or_404(db, project_id)
+    clip = get_clip_or_404(db, project_id, clip_id)
+    changes = payload.model_dump(exclude_unset=True)
+    for key, value in changes.items():
+        setattr(clip, key, value)
+    clip.updated_at = utcnow()
+    project.revision += 1
+    project.export_url = None
+    project.status = "timeline_ready"
+    project.updated_at = utcnow()
+    db.commit()
+    db.refresh(clip)
+    return clip
+
+
+@router.delete(
+    "/projects/{project_id}/clips/{clip_id}",
+    status_code=204,
+)
+async def delete_timeline_clip(
+    project_id: str,
+    clip_id: str,
+    db: Session = Depends(get_db),
+) -> Response:
+    project = get_project_or_404(db, project_id)
+    clip = get_clip_or_404(db, project_id, clip_id)
+    db.delete(clip)
+    project.revision += 1
+    project.export_url = None
+    project.updated_at = utcnow()
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post(
+    "/projects/{project_id}/clips/{clip_id}/split",
+    response_model=list[TimelineClipRead],
+)
+async def split_timeline_clip(
+    project_id: str,
+    clip_id: str,
+    payload: TimelineSplitRequest,
+    db: Session = Depends(get_db),
+) -> list[TimelineClip]:
+    project = get_project_or_404(db, project_id)
+    clip = get_clip_or_404(db, project_id, clip_id)
+    if payload.at <= 0 or payload.at >= clip.duration:
+        raise HTTPException(status_code=400, detail="分割点必须位于片段内部")
+    remaining = TimelineClip(
+        project_id=project_id,
+        asset_id=clip.asset_id,
+        track=clip.track,
+        kind=clip.kind,
+        name=clip.name,
+        start_time=clip.start_time + payload.at,
+        duration=clip.duration - payload.at,
+        source_in=clip.source_in
+        + (payload.at if clip.kind in {"video", "audio"} else 0),
+        source_url=clip.source_url,
+        text=clip.text,
+        style_json=clip.style_json,
+        volume=clip.volume,
+        opacity=clip.opacity,
+        transition=clip.transition,
+    )
+    clip.duration = payload.at
+    db.add(remaining)
+    project.revision += 1
+    project.export_url = None
+    project.updated_at = utcnow()
+    db.commit()
+    db.refresh(clip)
+    db.refresh(remaining)
+    return [clip, remaining]
 
 
 @router.get("/projects/{project_id}/export")

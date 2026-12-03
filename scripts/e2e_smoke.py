@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 
@@ -16,8 +16,7 @@ def assert_no_horizontal_overflow(page, label: str, viewport_width: int) -> None
     metrics = page.evaluate(
         """() => ({
           scrollWidth: document.documentElement.scrollWidth,
-          clientWidth: document.documentElement.clientWidth,
-          innerWidth: window.innerWidth
+          clientWidth: document.documentElement.clientWidth
         })"""
     )
     assert metrics["clientWidth"] <= viewport_width + 1, (
@@ -26,7 +25,7 @@ def assert_no_horizontal_overflow(page, label: str, viewport_width: int) -> None
     assert metrics["scrollWidth"] <= metrics["clientWidth"] + 1, (
         f"{label} horizontally overflows: {metrics}"
     )
-    for selector in (".app-header", ".stage-frame", ".scene-editor"):
+    for selector in (".app-header", ".canvas-frame", ".timeline-panel"):
         box = page.locator(selector).first.bounding_box()
         assert box is not None
         assert box["x"] >= -1
@@ -36,41 +35,57 @@ def assert_no_horizontal_overflow(page, label: str, viewport_width: int) -> None
 def main() -> None:
     console_errors: list[str] = []
     page_errors: list[str] = []
+    upload_path = Path("/tmp/mujian-e2e-upload.png")
+    Image.new("RGB", (96, 128), (45, 80, 120)).save(upload_path)
+
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path="/usr/bin/google-chrome",
             headless=True,
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
-
         desktop = browser.new_context(viewport={"width": 1440, "height": 900})
         page = desktop.new_page()
-        page.on("console", lambda message: console_errors.append(message.text) if message.type == "error" else None)
+        page.on(
+            "console",
+            lambda message: console_errors.append(message.text)
+            if message.type == "error"
+            else None,
+        )
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.goto("http://127.0.0.1:5173", wait_until="domcontentloaded")
-        page.get_by_role("heading", name="故事", exact=True).wait_for()
+        page.get_by_text("素材库", exact=True).wait_for()
         assert_no_horizontal_overflow(page, "desktop", 1440)
-        page.screenshot(path=str(OUTPUT / "desktop-storyboard.png"), full_page=True)
+        page.screenshot(path=str(OUTPUT / "desktop-editor.png"), full_page=True)
 
-        page.get_by_role("button", name="镜头 2", exact=True).click()
-        page.get_by_role("heading", name="镜头 02", exact=True).wait_for()
         page.get_by_role("button", name="模型能力", exact=True).click()
         page.get_by_role("dialog", name="模型能力").wait_for()
         page.get_by_role("button", name="关闭模型面板", exact=True).click()
-        page.get_by_role("button", name="合成为成片", exact=True).click()
-        page.wait_for_selector("video", timeout=120_000)
+
+        page.locator('input[type="file"]').set_input_files(str(upload_path))
+        page.get_by_text("mujian-e2e-upload.png", exact=False).wait_for()
+        page.get_by_role(
+            "button", name="将 mujian-e2e-upload.png 加入时间轴", exact=True
+        ).click()
+        page.wait_for_timeout(600)
+
+        page.get_by_role("button", name="添加文字", exact=True).click()
+        page.wait_for_timeout(600)
+        page.get_by_role("button", name="导出成片", exact=True).click()
         page.wait_for_function(
-            "() => (document.querySelector('video')?.readyState ?? 0) >= 2",
-            timeout=30_000,
+            """() => {
+              const link = document.querySelector('a[download]');
+              return Boolean(link && link.getAttribute('href'));
+            }""",
+            timeout=120_000,
         )
         page.wait_for_timeout(800)
         page.screenshot(path=str(OUTPUT / "desktop-rendered.png"), full_page=True)
 
-        payload = page.evaluate(
+        projects = page.evaluate(
             "async () => (await fetch('/api/projects')).json()"
         )
-        project = payload[0]
-        assert project["status"] == "rendered", json.dumps(project, ensure_ascii=False)
+        project = projects[0]
         assert project["export_url"]
         download = page.request.get(
             f"http://127.0.0.1:5173{project['export_url']}"
@@ -79,19 +94,19 @@ def main() -> None:
         assert len(download.body()) > 10_000
 
         project_id = project["id"]
-        long_title = "雾海灯塔与守灯人的最后一夜" * 10
+        long_title = "通用视频工程与多轨时间轴" * 12
         assert page.request.patch(
             f"http://127.0.0.1:8000/api/projects/{project_id}",
             headers={"Content-Type": "application/json"},
             data=json.dumps({"title": long_title}, ensure_ascii=False),
         ).ok
         page.reload(wait_until="domcontentloaded")
-        page.get_by_role("heading", name="故事", exact=True).wait_for()
+        page.get_by_text("素材库", exact=True).wait_for()
         assert_no_horizontal_overflow(page, "desktop-long-title", 1440)
         assert page.request.patch(
             f"http://127.0.0.1:8000/api/projects/{project_id}",
             headers={"Content-Type": "application/json"},
-            data=json.dumps({"title": "雾海灯塔"}, ensure_ascii=False),
+            data=json.dumps({"title": "雨夜城市"}, ensure_ascii=False),
         ).ok
         desktop.close()
 
@@ -109,12 +124,10 @@ def main() -> None:
         )
         mobile_page.on("pageerror", lambda error: page_errors.append(str(error)))
         mobile_page.goto("http://127.0.0.1:5173", wait_until="domcontentloaded")
-        mobile_page.get_by_role("heading", name="故事", exact=True).wait_for()
+        mobile_page.get_by_text("素材库", exact=True).wait_for()
         assert_no_horizontal_overflow(mobile_page, "mobile", 390)
-        stage = mobile_page.locator(".stage-frame").bounding_box()
-        assert stage is not None and stage["width"] > 140
         mobile_page.screenshot(
-            path=str(OUTPUT / "mobile-workbench.png"),
+            path=str(OUTPUT / "mobile-editor.png"),
             full_page=True,
         )
         mobile.close()
@@ -125,11 +138,11 @@ def main() -> None:
     relevant_console_errors = [
         error
         for error in console_errors
-        if "favicon" not in error.lower() and "failed to load resource" not in error.lower()
+        if "favicon" not in error.lower()
+        and "failed to load resource" not in error.lower()
     ]
     if relevant_console_errors:
         raise AssertionError(f"console errors: {relevant_console_errors}")
-
     print(f"screenshots: {OUTPUT}")
 
 

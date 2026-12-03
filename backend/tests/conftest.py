@@ -32,6 +32,9 @@ class ASGIClient:
     def patch(self, url: str, **kwargs):
         return self.request("PATCH", url, **kwargs)
 
+    def delete(self, url: str, **kwargs):
+        return self.request("DELETE", url, **kwargs)
+
 
 @pytest.fixture
 def client(tmp_path: Path):

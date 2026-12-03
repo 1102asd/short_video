@@ -7,13 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.api.routes import router
 from app.config import Settings, default_settings
-from app.db import Base, create_engine_and_session
+from app.db import Base, create_engine_and_session, ensure_runtime_schema
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or default_settings()
     engine, session_factory = create_engine_and_session(settings)
     Base.metadata.create_all(engine)
+    ensure_runtime_schema(engine)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

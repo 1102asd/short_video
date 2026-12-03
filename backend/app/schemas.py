@@ -28,6 +28,10 @@ class ProjectCreate(BaseModel):
     genre: str = Field(default="悬疑", max_length=40)
     tone: str = Field(default="克制、有画面感", max_length=80)
     target_duration: int = Field(default=90, ge=15, le=600)
+    aspect_ratio: str = Field(default="9:16", max_length=12)
+    width: int = Field(default=720, ge=240, le=3840)
+    height: int = Field(default=1280, ge=240, le=3840)
+    template_id: str = Field(default="blank", max_length=40)
 
 
 class ProjectUpdate(BaseModel):
@@ -36,6 +40,10 @@ class ProjectUpdate(BaseModel):
     genre: str | None = Field(default=None, max_length=40)
     tone: str | None = Field(default=None, max_length=80)
     target_duration: int | None = Field(default=None, ge=15, le=600)
+    aspect_ratio: str | None = Field(default=None, max_length=12)
+    width: int | None = Field(default=None, ge=240, le=3840)
+    height: int | None = Field(default=None, ge=240, le=3840)
+    template_id: str | None = Field(default=None, max_length=40)
 
 
 class ProjectRead(BaseModel):
@@ -47,6 +55,10 @@ class ProjectRead(BaseModel):
     genre: str
     tone: str
     target_duration: int
+    aspect_ratio: str
+    width: int
+    height: int
+    template_id: str
     status: str
     revision: int
     summary: str
@@ -57,6 +69,8 @@ class ProjectRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     scenes: list[SceneRead] = []
+    assets: list["AssetRead"] = []
+    clips: list["TimelineClipRead"] = []
 
 
 class SceneUpdate(BaseModel):
@@ -100,3 +114,95 @@ class ModelRead(BaseModel):
     display_name: str
     protocol: str
     available: bool
+
+
+class AssetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    project_id: str
+    kind: str
+    name: str
+    url: str
+    mime_type: str | None = None
+    size_bytes: int
+    duration: float | None = None
+    width: int | None = None
+    height: int | None = None
+    source: str
+    prompt: str
+    created_at: datetime
+
+
+class TimelineClipRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    project_id: str
+    asset_id: str | None = None
+    track: str
+    kind: str
+    name: str
+    start_time: float
+    duration: float
+    source_in: float
+    source_url: str | None = None
+    text: str
+    style_json: str
+    volume: float
+    opacity: float
+    transition: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class TimelineClipCreate(BaseModel):
+    asset_id: str | None = None
+    track: str = Field(default="primary", max_length=20)
+    kind: str = Field(default="image", max_length=20)
+    name: str = Field(default="", max_length=240)
+    start_time: float = Field(default=0, ge=0)
+    duration: float = Field(default=5, ge=0.2, le=3600)
+    source_in: float = Field(default=0, ge=0)
+    source_url: str | None = None
+    text: str = Field(default="", max_length=4000)
+    style_json: str = "{}"
+    volume: float = Field(default=1.0, ge=0, le=2)
+    opacity: float = Field(default=1.0, ge=0, le=1)
+    transition: str = Field(default="fade", max_length=20)
+
+
+class TimelineClipUpdate(BaseModel):
+    start_time: float | None = Field(default=None, ge=0)
+    duration: float | None = Field(default=None, ge=0.2, le=3600)
+    source_in: float | None = Field(default=None, ge=0)
+    track: str | None = Field(default=None, max_length=20)
+    name: str | None = Field(default=None, max_length=240)
+    text: str | None = Field(default=None, max_length=4000)
+    style_json: str | None = None
+    volume: float | None = Field(default=None, ge=0, le=2)
+    opacity: float | None = Field(default=None, ge=0, le=1)
+    transition: str | None = Field(default=None, max_length=20)
+
+
+class TimelineSplitRequest(BaseModel):
+    at: float = Field(ge=0.1)
+
+
+class TimelineGenerateRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
+    template_id: str = Field(default="general", max_length=40)
+    target_duration: int = Field(default=60, ge=10, le=600)
+
+
+class ImageAssetGenerateRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4000)
+    model_id: str = "mock-image"
+
+
+class SpeechAssetGenerateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    model_id: str = "mock-speech"
+
+
+ProjectRead.model_rebuild()

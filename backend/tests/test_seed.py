@@ -20,10 +20,10 @@ def test_seed_creates_playable_demo_project(tmp_path):
     project = ensure_demo_project(session_factory, settings)
 
     assert project is not None
-    assert project.status == "voiced"
-    assert len(project.scenes) >= 6
-    assert all(scene.image_url for scene in project.scenes)
-    assert project.subtitle_url
+    assert project.status == "timeline_ready"
+    assert len(project.assets) >= 6
+    assert len(project.clips) >= 9
+    assert any(clip.track == "primary" for clip in project.clips)
 
     second = ensure_demo_project(session_factory, settings)
     assert second is None

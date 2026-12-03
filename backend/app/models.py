@@ -26,6 +26,10 @@ class Project(Base):
     genre: Mapped[str] = mapped_column(String(40), default="悬疑")
     tone: Mapped[str] = mapped_column(String(80), default="克制、有画面感")
     target_duration: Mapped[int] = mapped_column(Integer, default=90)
+    aspect_ratio: Mapped[str] = mapped_column(String(12), default="9:16")
+    width: Mapped[int] = mapped_column(Integer, default=720)
+    height: Mapped[int] = mapped_column(Integer, default=1280)
+    template_id: Mapped[str] = mapped_column(String(40), default="blank")
     status: Mapped[str] = mapped_column(String(32), default="draft")
     revision: Mapped[int] = mapped_column(Integer, default=0)
     summary: Mapped[str] = mapped_column(Text, default="")
@@ -47,6 +51,16 @@ class Project(Base):
         back_populates="project",
         cascade="all, delete-orphan",
         order_by="Job.created_at.desc()",
+    )
+    assets: Mapped[list["Asset"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="Asset.created_at.desc()",
+    )
+    clips: Mapped[list["TimelineClip"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="TimelineClip.start_time",
     )
 
 
@@ -107,3 +121,51 @@ class ModelConfig(Base):
     options_json: Mapped[str] = mapped_column(Text, default="{}")
     enabled: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Asset(Base):
+    __tablename__ = "assets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(240))
+    url: Mapped[str] = mapped_column(String(500))
+    mime_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    duration: Mapped[float | None] = mapped_column(Float, nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="upload")
+    prompt: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    project: Mapped[Project] = relationship(back_populates="assets")
+
+
+class TimelineClip(Base):
+    __tablename__ = "timeline_clips"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    asset_id: Mapped[str | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="SET NULL"), nullable=True
+    )
+    track: Mapped[str] = mapped_column(String(20), default="primary")
+    kind: Mapped[str] = mapped_column(String(20), default="image")
+    name: Mapped[str] = mapped_column(String(240), default="")
+    start_time: Mapped[float] = mapped_column(Float, default=0)
+    duration: Mapped[float] = mapped_column(Float, default=5)
+    source_in: Mapped[float] = mapped_column(Float, default=0)
+    source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    text: Mapped[str] = mapped_column(Text, default="")
+    style_json: Mapped[str] = mapped_column(Text, default="{}")
+    volume: Mapped[float] = mapped_column(Float, default=1.0)
+    opacity: Mapped[float] = mapped_column(Float, default=1.0)
+    transition: Mapped[str] = mapped_column(String(20), default="fade")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    project: Mapped[Project] = relationship(back_populates="clips")

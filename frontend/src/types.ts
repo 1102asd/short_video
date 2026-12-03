@@ -1,5 +1,6 @@
 export type ProjectStatus =
   | "draft"
+  | "timeline_ready"
   | "story_ready"
   | "visuals_ready"
   | "voiced"
@@ -30,6 +31,10 @@ export interface Project {
   genre: string;
   tone: string;
   target_duration: number;
+  aspect_ratio: string;
+  width: number;
+  height: number;
+  template_id: string;
   status: ProjectStatus;
   revision: number;
   summary: string;
@@ -40,6 +45,8 @@ export interface Project {
   created_at: string;
   updated_at: string;
   scenes: Scene[];
+  assets: Asset[];
+  clips: TimelineClip[];
 }
 
 export interface Job {
@@ -65,3 +72,39 @@ export interface ModelInfo {
 }
 
 export type ModelCapability = ModelInfo["capability"];
+
+export interface Asset {
+  id: string;
+  project_id: string;
+  kind: "image" | "video" | "audio";
+  name: string;
+  url: string;
+  mime_type: string | null;
+  size_bytes: number;
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  source: "upload" | "generated";
+  prompt: string;
+  created_at: string;
+}
+
+export interface TimelineClip {
+  id: string;
+  project_id: string;
+  asset_id: string | null;
+  track: "primary" | "overlay" | "text" | "audio";
+  kind: "image" | "video" | "audio" | "text";
+  name: string;
+  start_time: number;
+  duration: number;
+  source_in: number;
+  source_url: string | null;
+  text: string;
+  style_json: string;
+  volume: number;
+  opacity: number;
+  transition: string;
+  created_at: string;
+  updated_at: string;
+}

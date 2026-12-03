@@ -2,6 +2,7 @@ import type { ModelInfo, ProjectStatus } from "./types";
 
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   draft: "等待生成故事",
+  timeline_ready: "时间轴已就绪",
   story_ready: "故事已就绪",
   visuals_ready: "画面已就绪",
   voiced: "旁白已就绪",
@@ -42,7 +43,9 @@ export function readableError(error: unknown): string {
 export function nextAction(status: ProjectStatus): string {
   switch (status) {
     case "draft":
-      return "先生成故事和镜头";
+      return "添加素材或生成首版";
+    case "timeline_ready":
+      return "继续剪辑或导出";
     case "story_ready":
       return "生成全部画面";
     case "visuals_ready":

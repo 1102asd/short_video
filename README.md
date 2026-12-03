@@ -1,86 +1,58 @@
 # 幕间
 
-面向个人创作者的 AI 故事短视频创作台，首版专注抖音竖屏故事讲解视频。
+通用的 AI 短视频生成与剪辑平台。项目不限定内容类型，故事、口播、产品介绍、
+知识分享和 Vlog 都从同一个素材库与多轨时间轴开始。
 
-用户输入一个故事方向，平台生成故事、分镜、画面、旁白、字幕，并导出 MP4。
-没有模型密钥时，项目内置离线 Mock 引擎，可以直接体验完整流程。
+## 通用能力
 
-## 功能
+- 空白项目、上传素材和 AI 生成素材。
+- 图片、视频、音频素材库。
+- 主视频轨、文字轨、音频轨时间轴。
+- 片段移动、裁剪、分割、复制和删除。
+- 单张图片、单段旁白生成，以及任意主题的首版自动剪辑。
+- 9:16、16:9、1:1 画布。
+- 文字按时间烧录，主视频轨与音频轨导出 MP4。
+- 文本、图片、视频、配音四类模型能力。
+- 无密钥时使用离线 Mock 引擎。
 
-- 中文故事和 8 到 12 个镜头分镜。
-- 统一人物设定、画风和镜头提示词。
-- 9:16 图片分镜与轻推近、淡入、横移预览。
-- 单镜头旁白、提示词、时长和运动方式编辑。
-- 镜头编辑后自动使配音、字幕和成片失效。
-- 异步生成任务和刷新恢复。
-- FFmpeg 合成 H.264 + AAC 竖屏 MP4，并烧录中文字幕。
-- 文本、图片、视频、配音四类模型能力清单。
-- 离线 Mock、OpenAI 兼容文本/图片/配音适配器。
+故事讲解保留为一种生成模板，不再是产品结构。
 
-## 项目结构
+## 技术栈
 
-```text
-backend/   FastAPI、SQLite、模型适配器、任务和渲染
-frontend/  React 18、TypeScript、Vite 4 创作工作台
-docs/      产品设计与实施计划
-scripts/   本地启动和浏览器验收
-storage/   本地项目、图片、音频和成片
-```
-
-## 环境
-
-- Python 3.12 Conda 环境 `short_video`
-- FFmpeg（由 Conda 环境安装）
-- Node.js 16+
-
-```bash
-conda env create -f environment.yml
-cd frontend
-npm install
-```
+- 前端：React 18、TypeScript、Vite 4
+- 后端：Python 3.12、FastAPI、SQLAlchemy、SQLite
+- 媒体：FFmpeg、Pillow
+- 环境：Conda 环境 `short_video`
 
 ## 启动
 
 ```bash
+conda env create -f environment.yml
+cd frontend && npm install
+cd ..
 ./scripts/dev.sh
 ```
-
-打开：
 
 - 创作台：<http://127.0.0.1:5173>
 - API 文档：<http://127.0.0.1:8000/docs>
 
-首次启动会创建一个“雾海灯塔”示例项目，包含镜头、画面和示例旁白轨。
+首次启动会创建一个“雨夜城市”通用示例项目，包含主视频轨、文字轨和音频轨。
 
-也可以分别启动：
+## 编辑流程
 
-```bash
-conda run -n short_video uvicorn app.main:app --reload --port 8000
-```
+1. 新建空白项目，或使用示例项目。
+2. 上传本地图片、视频、音频，或输入提示词生成素材。
+3. 点击素材右上角加号加入主视频轨或音频轨。
+4. 在时间轴拖动片段，在右侧检查器调整开始时间、时长、入点、文字和音量。
+5. 用“分割”“复制”“删除”继续剪辑。
+6. 导出当前时间轴。
 
-```bash
-cd frontend
-npm run dev
-```
-
-## 测试
-
-```bash
-conda run -n short_video pytest backend/tests -q
-cd frontend && npm test && npm run build
-```
-
-浏览器验收会显式启动和停止本地服务，并使用系统 Chrome：
-
-```bash
-./scripts/e2e.sh
-```
-
-截图输出到 `output/playwright/`。
+“生成首版”会把任意主题拆成镜头、图片、旁白和文字片段，直接写入时间轴，
+之后可以继续逐段修改。
 
 ## 真实模型
 
-所有密钥只从后端环境变量读取。
+密钥只从后端环境变量读取：
 
 ```bash
 export OPENAI_API_KEY="..."
@@ -90,22 +62,24 @@ export OPENAI_IMAGE_MODEL="gpt-image-1"
 export OPENAI_SPEECH_MODEL="gpt-4o-mini-tts"
 ```
 
-兼容 OpenAI Chat Completions、Images 和 Audio Speech 协议的供应商只需替换
-`OPENAI_BASE_URL` 和模型名。视频能力已保留统一适配接口，首版 UI 中显示
-但未接具体供应商。
+右上角“模型能力”面板可选择文本、图片和配音模型。兼容 OpenAI Chat
+Completions、Images 和 Audio Speech 协议的供应商只需替换基础地址与模型名。
 
-页面右上角的“模型能力”面板可以选择每类能力实际使用的模型。默认使用离线
-Mock；配置了真实供应商后，可切换文本、图片和配音模型。
+## 测试
 
-## 离线说明
+```bash
+conda run -n short_video pytest backend/tests -q
+cd frontend && npm test && npm run build
+./scripts/e2e.sh
+```
 
-Mock 配音会优先探测系统中的 `espeak` / `espeak-ng`；不可用时使用等长静音轨，
-并在任务消息中明确提示。字幕和时间轴始终正常生成。配置真实配音模型后会使用
-可听旁白。浏览器中的旁白音频控件会显示对应镜头音轨。
+端到端脚本会启动真实前后端，用 Chrome 验证上传、素材入库、文字片段、成片导出、
+长标题、桌面和 390px 布局。截图输出到 `output/playwright/`。
 
-## 首版边界
+## 当前边界
 
-- 单机个人使用，不包含登录、团队和付费。
-- 图片分镜加轻动效，不生成每镜头 AI 视频。
-- 不做专业多轨剪辑和背景音乐。
-- 角色一致性通过统一人物设定和画风提示词保证，不承诺像素级一致。
+- 单机个人使用，无登录和团队协作。
+- 叠加轨数据已保留，但首版渲染只处理主视频轨、文字轨和音频轨。
+- 真实生成质量取决于所接入模型。
+- 如果系统有 `espeak` / `espeak-ng`，Mock 旁白会尝试生成语音；否则使用静音轨并
+  在任务消息中提示。
