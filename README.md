@@ -36,6 +36,21 @@ cd ..
 - 创作台：<http://127.0.0.1:5173>
 - API 文档：<http://127.0.0.1:8000/docs>
 
+默认监听 `0.0.0.0`，也可通过服务器 IP 访问：
+
+```text
+http://<服务器IP>:5173
+```
+
+自定义监听地址和端口：
+
+```bash
+SHORT_VIDEO_HOST=0.0.0.0 \
+SHORT_VIDEO_FRONTEND_PORT=5173 \
+SHORT_VIDEO_BACKEND_PORT=8000 \
+./scripts/dev.sh
+```
+
 首次启动会创建一个“雨夜城市”通用示例项目，包含主视频轨、文字轨和音频轨。
 
 ## 编辑流程
