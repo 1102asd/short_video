@@ -64,7 +64,9 @@ from app.services.media import (
 from app.services.rendering import start_render
 from app.services.research import (
     delete_browser_session,
+    load_browser_session,
     list_platform_statuses,
+    save_bulk_browser_sessions,
     save_browser_session,
     start_research,
     start_research_video,
@@ -181,6 +183,25 @@ async def test_model_provider(
 @router.get("/research/platforms", response_model=list[ResearchPlatformStatus])
 async def research_platforms(request: Request) -> list[ResearchPlatformStatus]:
     return list_platform_statuses(request.app.state.settings)
+
+
+@router.post("/research/platforms/sessions/bulk")
+async def import_bulk_platform_sessions(
+    request: Request,
+    payload: Any = Body(...),
+) -> dict[str, int]:
+    try:
+        return save_bulk_browser_sessions(request.app.state.settings, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/research/platforms/{platform}/session")
+async def get_platform_session(platform: str, request: Request) -> dict:
+    try:
+        return load_browser_session(request.app.state.settings, platform)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/research/platforms/{platform}/session", status_code=204)

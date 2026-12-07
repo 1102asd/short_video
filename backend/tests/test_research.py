@@ -66,6 +66,36 @@ def test_browser_session_state_can_be_saved(client):
     assert removed.status_code == 204
 
 
+def test_bulk_cookies_are_distributed_by_domain(client):
+    result = client.post(
+        "/api/research/platforms/sessions/bulk",
+        json={
+            "cookies": [
+                {
+                    "name": "SID",
+                    "value": "demo",
+                    "domain": ".youtube.com",
+                    "path": "/",
+                },
+                {
+                    "name": "sessionid",
+                    "value": "demo",
+                    "domain": ".tiktok.com",
+                    "path": "/",
+                },
+            ],
+            "origins": [],
+        },
+    )
+    assert result.status_code == 200
+    assert result.json() == {"youtube": 1, "tiktok": 1}
+
+    youtube = client.get("/api/research/platforms/youtube/session").json()
+    assert youtube["cookies"][0]["domain"] == ".youtube.com"
+    tiktok = client.get("/api/research/platforms/tiktok/session").json()
+    assert tiktok["cookies"][0]["domain"] == ".tiktok.com"
+
+
 def test_network_proxy_setting_roundtrip(client):
     updated = client.put(
         "/api/settings/network",

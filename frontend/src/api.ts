@@ -238,6 +238,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(state)
     }),
+  getResearchSession: (platform: string) =>
+    request<Record<string, unknown>>(
+      `/api/research/platforms/${platform}/session`
+    ),
+  importBulkResearchSessions: (state: unknown) =>
+    request<Record<string, number>>("/api/research/platforms/sessions/bulk", {
+      method: "POST",
+      body: JSON.stringify(state)
+    }),
   deleteResearchSession: (platform: string) =>
     request<void>(`/api/research/platforms/${platform}/session`, {
       method: "DELETE"

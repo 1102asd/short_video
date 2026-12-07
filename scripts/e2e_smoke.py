@@ -73,6 +73,30 @@ def main() -> None:
 
         page.get_by_role("button", name="跨平台检索", exact=True).click()
         page.get_by_role("dialog", name="跨平台检索成片").wait_for()
+        page.locator(".session-manager summary").click()
+        page.locator(".cookie-editor textarea").fill(
+            json.dumps(
+                {
+                    "cookies": [
+                        {
+                            "name": "SID",
+                            "value": "demo",
+                            "domain": ".youtube.com",
+                            "path": "/",
+                        },
+                        {
+                            "name": "sessionid",
+                            "value": "demo",
+                            "domain": ".tiktok.com",
+                            "path": "/",
+                        },
+                    ],
+                    "origins": [],
+                }
+            )
+        )
+        page.get_by_role("button", name="分发到各平台", exact=True).click()
+        page.get_by_text("已按域名分发", exact=False).wait_for()
         page.locator(".research-platforms label", has_text="YouTube").locator(
             "input"
         ).uncheck()

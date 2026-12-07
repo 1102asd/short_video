@@ -1,8 +1,10 @@
 import {
   ExternalLink,
+  Pencil,
   Search,
   Save,
   Sparkles,
+  Trash2,
   Upload,
   X
 } from "lucide-react";
@@ -39,8 +41,11 @@ export function ResearchPanel() {
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
   const [targetDuration, setTargetDuration] = useState(45);
   const [proxyUrl, setProxyUrl] = useState("");
-  const [sessionPlatform, setSessionPlatform] = useState("youtube");
-  const [sessionJson, setSessionJson] = useState("");
+  const [bulkSessionJson, setBulkSessionJson] = useState("");
+  const [editingSessionPlatform, setEditingSessionPlatform] = useState<
+    string | null
+  >(null);
+  const [editingSessionJson, setEditingSessionJson] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const sessionInputs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -156,23 +161,68 @@ export function ResearchPanel() {
     }
   }
 
-  async function saveSessionText() {
-    if (!sessionJson.trim()) {
-      setMessage("先粘贴 Cookies 或 Playwright storage_state JSON");
+  async function importBulkSessions() {
+    if (!bulkSessionJson.trim()) {
+      setMessage("先粘贴完整的 Cookies 或 storage_state JSON");
       return;
     }
     setMessage(null);
     try {
-      const parsed = JSON.parse(sessionJson);
+      const parsed = JSON.parse(bulkSessionJson);
+      const counts = await api.importBulkResearchSessions(parsed);
+      await loadPlatforms();
+      const summary = Object.entries(counts)
+        .map(([platform, count]) => `${platform} ${count}`)
+        .join("，");
+      setMessage(
+        summary ? `已按域名分发：${summary}` : "没有找到匹配平台的 Cookies"
+      );
+      if (summary) setBulkSessionJson("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Cookies JSON 无效");
+    }
+  }
+
+  async function editPlatformSession(platform: string) {
+    setMessage(null);
+    try {
+      const state = await api.getResearchSession(platform);
+      setEditingSessionPlatform(platform);
+      setEditingSessionJson(JSON.stringify(state, null, 2));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "读取 Cookies 失败");
+    }
+  }
+
+  async function savePlatformSession() {
+    if (!editingSessionPlatform) return;
+    setMessage(null);
+    try {
+      const parsed = JSON.parse(editingSessionJson);
       const state = Array.isArray(parsed)
         ? { cookies: parsed, origins: [] }
         : parsed;
-      await api.saveResearchSession(sessionPlatform, state);
+      await api.saveResearchSession(editingSessionPlatform, state);
       await loadPlatforms();
-      setMessage(`${sessionPlatform} 登录状态已保存`);
-      setSessionJson("");
+      setMessage(`${editingSessionPlatform} 登录状态已保存`);
+      setEditingSessionPlatform(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Cookies JSON 无效");
+    }
+  }
+
+  async function clearPlatformSession(platform: string) {
+    setMessage(null);
+    try {
+      await api.deleteResearchSession(platform);
+      await loadPlatforms();
+      if (editingSessionPlatform === platform) {
+        setEditingSessionPlatform(null);
+        setEditingSessionJson("");
+      }
+      setMessage(`${platform} 登录状态已清除`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "清除失败");
     }
   }
 
@@ -296,53 +346,75 @@ export function ResearchPanel() {
                   <summary>平台登录状态（可选）</summary>
                   <div className="cookie-editor">
                     <div className="cookie-editor-heading">
-                      <select
-                        value={sessionPlatform}
-                        aria-label="选择 Cookies 平台"
-                        onChange={(event) => setSessionPlatform(event.target.value)}
-                      >
-                        {platforms
-                          .filter((platform) => platform.id !== "mock")
-                          .map((platform) => (
-                            <option key={platform.id} value={platform.id}>
-                              {platform.name}
-                            </option>
-                          ))}
-                      </select>
-                      <span>直接粘贴 Cookies 数组或 storage_state JSON</span>
+                      <strong>整体导入</strong>
+                      <span>粘贴全部 Cookies，按域名自动分发到各平台</span>
                     </div>
                     <textarea
                       rows={6}
-                      value={sessionJson}
+                      value={bulkSessionJson}
                       placeholder={'{"cookies": [...], "origins": []}'}
-                      onChange={(event) => setSessionJson(event.target.value)}
+                      onChange={(event) => setBulkSessionJson(event.target.value)}
                     />
                     <button
                       className="button button-primary"
                       type="button"
-                      disabled={!sessionJson.trim()}
-                      onClick={() => void saveSessionText()}
+                      disabled={!bulkSessionJson.trim()}
+                      onClick={() => void importBulkSessions()}
                     >
                       <Save size={14} />
-                      保存 Cookies
+                      分发到各平台
                     </button>
                   </div>
-                  <div>
+                  <div className="session-platform-list">
                     {platforms
                       .filter((platform) => platform.id !== "mock")
                       .map((platform) => (
-                        <div key={platform.id}>
-                          <span>{platform.name}</span>
+                        <div className="session-platform-row" key={platform.id}>
                           <button
-                            className="button button-quiet"
+                            className="session-platform-main"
                             type="button"
-                            onClick={() =>
-                              sessionInputs.current[platform.id]?.click()
-                            }
+                            onClick={() => void editPlatformSession(platform.id)}
                           >
-                            <Upload size={13} />
-                            导入 Cookies
+                            <span>{platform.name}</span>
+                            <i
+                              className={
+                                platform.session_ready
+                                  ? "session-ready"
+                                  : "session-off"
+                              }
+                            />
                           </button>
+                          <div className="session-platform-actions">
+                            <button
+                              className="button button-quiet"
+                              type="button"
+                              onClick={() => void editPlatformSession(platform.id)}
+                            >
+                              <Pencil size={13} />
+                              编辑
+                            </button>
+                            <button
+                              className="button button-quiet"
+                              type="button"
+                              onClick={() =>
+                                sessionInputs.current[platform.id]?.click()
+                              }
+                            >
+                              <Upload size={13} />
+                              文件
+                            </button>
+                            {platform.session_ready ? (
+                              <button
+                                className="icon-button"
+                                type="button"
+                                title="清除登录状态"
+                                aria-label={`清除 ${platform.name} 登录状态`}
+                                onClick={() => void clearPlatformSession(platform.id)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            ) : null}
+                          </div>
                           <input
                             ref={(node) => {
                               sessionInputs.current[platform.id] = node;
@@ -357,6 +429,35 @@ export function ResearchPanel() {
                               )
                             }
                           />
+                          {editingSessionPlatform === platform.id ? (
+                            <div className="session-inline-editor">
+                              <textarea
+                                rows={6}
+                                value={editingSessionJson}
+                                aria-label={`${platform.name} Cookies JSON`}
+                                onChange={(event) =>
+                                  setEditingSessionJson(event.target.value)
+                                }
+                              />
+                              <div>
+                                <button
+                                  className="button button-primary"
+                                  type="button"
+                                  onClick={() => void savePlatformSession()}
+                                >
+                                  <Save size={13} />
+                                  保存 {platform.name}
+                                </button>
+                                <button
+                                  className="button button-quiet"
+                                  type="button"
+                                  onClick={() => setEditingSessionPlatform(null)}
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
                         </div>
                       ))}
                   </div>

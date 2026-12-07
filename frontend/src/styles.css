@@ -1701,6 +1701,12 @@ input[type="range"] {
   font-size: 10px;
 }
 
+.cookie-editor-heading strong {
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .cookie-editor textarea {
   width: 100%;
   resize: vertical;
@@ -1716,6 +1722,81 @@ input[type="range"] {
 
 .cookie-editor .button {
   justify-self: start;
+}
+
+.session-platform-list {
+  display: grid !important;
+  gap: 4px !important;
+}
+
+.session-platform-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.session-platform-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 0;
+  border: 0;
+  color: var(--paper-dim);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-platform-main i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.session-platform-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.session-platform-actions .button {
+  min-height: 30px;
+  padding-inline: 8px;
+  font-size: 10px;
+}
+
+.session-platform-actions .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.session-inline-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding: 7px 0 9px;
+}
+
+.session-inline-editor textarea {
+  width: 100%;
+  resize: vertical;
+  color: var(--paper);
+  background: #15191c;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 9px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.session-inline-editor > div {
+  display: flex;
+  gap: 6px;
 }
 
 .research-search-button {

@@ -83,6 +83,15 @@ PLATFORMS = {
     },
 }
 
+PLATFORM_DOMAINS = {
+    "youtube": ("youtube.com", "google.com"),
+    "tiktok": ("tiktok.com",),
+    "douyin": ("douyin.com",),
+    "x": ("x.com", "twitter.com"),
+    "weibo": ("weibo.com", "weibo.cn"),
+    "xiaohongshu": ("xiaohongshu.com",),
+}
+
 
 def list_platform_statuses(settings) -> list[ResearchPlatformStatus]:
     return [
@@ -107,6 +116,53 @@ def save_browser_session(settings, platform: str, state: dict | list) -> None:
     path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
 
+def load_browser_session(settings, platform: str) -> dict:
+    if platform not in PLATFORMS:
+        raise ValueError("未知平台")
+    path = session_path(settings, platform)
+    if not path.exists():
+        return {"cookies": [], "origins": []}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, list):
+        return {"cookies": data, "origins": []}
+    return data
+
+
+def save_bulk_browser_sessions(settings, state: dict | list) -> dict[str, int]:
+    if isinstance(state, list):
+        cookies = state
+        origins: list[dict] = []
+    elif isinstance(state, dict):
+        cookies = state.get("cookies") or []
+        origins = state.get("origins") or []
+    else:
+        raise ValueError("Cookies 必须是数组或 storage_state 对象")
+    if not isinstance(cookies, list):
+        raise ValueError("cookies 字段必须是数组")
+
+    counts: dict[str, int] = {}
+    for platform, domains in PLATFORM_DOMAINS.items():
+        matched = [
+            cookie
+            for cookie in cookies
+            if _domain_matches(str(cookie.get("domain", "")), domains)
+        ]
+        matched_origins = [
+            origin
+            for origin in origins
+            if _domain_matches(str(origin.get("origin", "")), domains)
+        ]
+        if not matched:
+            continue
+        save_browser_session(
+            settings,
+            platform,
+            {"cookies": matched, "origins": matched_origins},
+        )
+        counts[platform] = len(matched)
+    return counts
+
+
 def delete_browser_session(settings, platform: str) -> None:
     if platform not in PLATFORMS:
         raise ValueError("未知平台")
@@ -115,6 +171,14 @@ def delete_browser_session(settings, platform: str) -> None:
 
 def session_path(settings, platform: str) -> Path:
     return settings.storage_dir / "browser_sessions" / f"{platform}.json"
+
+
+def _domain_matches(domain: str, candidates: tuple[str, ...]) -> bool:
+    normalized = domain.lower().lstrip(".")
+    return any(
+        normalized == candidate or normalized.endswith("." + candidate)
+        for candidate in candidates
+    )
 
 
 def start_research(
