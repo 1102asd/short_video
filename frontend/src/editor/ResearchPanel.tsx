@@ -37,6 +37,7 @@ export function ResearchPanel() {
   const [sources, setSources] = useState<ResearchSource[]>([]);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
   const [targetDuration, setTargetDuration] = useState(45);
+  const [proxyUrl, setProxyUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const sessionInputs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -44,6 +45,10 @@ export function ResearchPanel() {
   useEffect(() => {
     if (!open) return;
     void loadPlatforms();
+    api
+      .getNetworkSetting()
+      .then((setting) => setProxyUrl(setting.proxy_url))
+      .catch(() => undefined);
     if (editor.project) {
       api
         .listResearchSources(editor.project.id)
@@ -57,6 +62,17 @@ export function ResearchPanel() {
       setPlatforms(await api.listResearchPlatforms());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "加载平台失败");
+    }
+  }
+
+  async function saveProxy() {
+    setMessage(null);
+    try {
+      const saved = await api.updateNetworkSetting(proxyUrl);
+      setProxyUrl(saved.proxy_url);
+      setMessage(saved.proxy_url ? "网络代理已保存" : "网络代理已清除");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "保存代理失败");
     }
   }
 
@@ -209,6 +225,24 @@ export function ResearchPanel() {
                       value={events}
                       onChange={(event) => setEvents(event.target.value)}
                     />
+                  </div>
+                </div>
+                <div className="field-group">
+                  <label htmlFor="research-proxy">网络代理</label>
+                  <div className="proxy-input-row">
+                    <input
+                      id="research-proxy"
+                      value={proxyUrl}
+                      placeholder="http://proxy-host:7899"
+                      onChange={(event) => setProxyUrl(event.target.value)}
+                    />
+                    <button
+                      className="button button-quiet"
+                      type="button"
+                      onClick={() => void saveProxy()}
+                    >
+                      保存
+                    </button>
                   </div>
                 </div>
                 <div className="research-platforms">

@@ -226,6 +226,13 @@ export const api = {
     ),
   listResearchPlatforms: () =>
     request<ResearchPlatform[]>("/api/research/platforms"),
+  getNetworkSetting: () =>
+    request<{ proxy_url: string }>("/api/settings/network"),
+  updateNetworkSetting: (proxyUrl: string) =>
+    request<{ proxy_url: string }>("/api/settings/network", {
+      method: "PUT",
+      body: JSON.stringify({ proxy_url: proxyUrl })
+    }),
   saveResearchSession: (platform: string, state: unknown) =>
     request<void>(`/api/research/platforms/${platform}/session`, {
       method: "POST",

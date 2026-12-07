@@ -1609,6 +1609,16 @@ input[type="range"] {
   margin: 4px 0 14px;
 }
 
+.proxy-input-row {
+  display: flex;
+  gap: 7px;
+}
+
+.proxy-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
 .research-platforms label {
   min-height: 30px;
   display: inline-flex;

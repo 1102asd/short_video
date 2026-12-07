@@ -64,3 +64,13 @@ def test_browser_session_state_can_be_saved(client):
 
     removed = client.delete("/api/research/platforms/youtube/session")
     assert removed.status_code == 204
+
+
+def test_network_proxy_setting_roundtrip(client):
+    updated = client.put(
+        "/api/settings/network",
+        json={"proxy_url": "http://127.0.0.1:7899"},
+    )
+    assert updated.status_code == 200
+    loaded = client.get("/api/settings/network").json()
+    assert loaded["proxy_url"] == "http://127.0.0.1:7899"

@@ -14,6 +14,7 @@ from app.adapters.registry import resolve_image_model, resolve_speech_model
 from app.models import Asset, Job, Project, ResearchSource, TimelineClip, utcnow
 from app.schemas import ResearchPlatformStatus, ResearchSearchRequest
 from app.services.jobs import enqueue_job, ensure_current_revision
+from app.services.app_settings import get_setting
 from app.services.media import _media_url
 
 PLATFORMS = {
@@ -140,6 +141,7 @@ def _run_research(
         for part in (payload.outline, payload.key_people, payload.key_events)
         if part.strip()
     )
+    proxy_url = get_setting(session, "network_proxy", "")
     collected: list[dict] = []
     messages: list[str] = []
     for index, platform in enumerate(payload.platforms, start=1):
@@ -154,6 +156,7 @@ def _run_research(
                 query,
                 payload.max_results,
                 session_path(settings, platform),
+                proxy_url=proxy_url,
             )
             collected.extend(items)
             messages.append(f"{PLATFORMS[platform]['name']} {len(items)} 条")
@@ -191,6 +194,7 @@ def search_platform(
     query: str,
     limit: int,
     state_path: Path,
+    proxy_url: str | None = None,
 ) -> list[dict]:
     if platform == "mock":
         return [
@@ -209,10 +213,18 @@ def search_platform(
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as playwright:
+        launch_options = {
+            "executable_path": "/usr/bin/google-chrome",
+            "headless": True,
+            "args": ["--no-sandbox", "--disable-dev-shm-usage"],
+        }
+        if proxy_url:
+            normalized_proxy = (
+                proxy_url if "://" in proxy_url else f"http://{proxy_url}"
+            )
+            launch_options["proxy"] = {"server": normalized_proxy}
         browser = playwright.chromium.launch(
-            executable_path="/usr/bin/google-chrome",
-            headless=True,
-            args=["--no-sandbox", "--disable-dev-shm-usage"],
+            **launch_options
         )
         context_options = {
             "user_agent": (

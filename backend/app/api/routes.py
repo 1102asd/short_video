@@ -22,6 +22,7 @@ from app.schemas import (
     ImageGenerateRequest,
     JobRead,
     ModelRead,
+    NetworkProxySetting,
     ProjectCreate,
     ProjectRead,
     ProjectUpdate,
@@ -45,6 +46,7 @@ from app.schemas import (
     TimelineSplitRequest,
 )
 from app.services.assets import generate_image_asset, generate_speech_asset, upload_asset
+from app.services.app_settings import get_setting, set_setting
 from app.services.providers import (
     create_provider,
     delete_provider,
@@ -101,6 +103,20 @@ async def health() -> dict[str, str]:
 @router.get("/models", response_model=list[ModelRead])
 async def models(db: Session = Depends(get_db)) -> list[ModelRead]:
     return list_models(db)
+
+
+@router.get("/settings/network", response_model=NetworkProxySetting)
+async def get_network_setting(db: Session = Depends(get_db)) -> NetworkProxySetting:
+    return NetworkProxySetting(proxy_url=get_setting(db, "network_proxy", ""))
+
+
+@router.put("/settings/network", response_model=NetworkProxySetting)
+async def update_network_setting(
+    payload: NetworkProxySetting,
+    db: Session = Depends(get_db),
+) -> NetworkProxySetting:
+    set_setting(db, "network_proxy", payload.proxy_url.strip())
+    return payload
 
 
 @router.get("/providers", response_model=list[ProviderRead])

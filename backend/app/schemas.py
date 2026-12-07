@@ -305,4 +305,8 @@ class ResearchPlatformStatus(BaseModel):
     session_ready: bool
 
 
+class NetworkProxySetting(BaseModel):
+    proxy_url: str = ""
+
+
 ProjectRead.model_rebuild()
