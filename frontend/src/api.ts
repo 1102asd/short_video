@@ -273,6 +273,7 @@ export const api = {
       key_events: string;
       platforms: string[];
       max_results: number;
+      replace_existing?: boolean;
     }
   ) =>
     request<Job>(`/api/projects/${projectId}/research/search`, {
@@ -283,6 +284,8 @@ export const api = {
     request<ResearchSource[]>(
       `/api/projects/${projectId}/research/sources`
     ),
+  listResearchTasks: (projectId: string) =>
+    request<Job[]>(`/api/projects/${projectId}/research/tasks`),
   generateResearchVideo: (
     projectId: string,
     sourceIds: string[],
@@ -304,6 +307,7 @@ export const api = {
 };
 
 export interface ProviderPayload {
+  group_id?: string | null;
   capability: string;
   vendor: string;
   display_name: string;

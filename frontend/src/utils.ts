@@ -1,4 +1,9 @@
-import type { ModelInfo, ProjectStatus } from "./types";
+import type {
+  ModelCapability,
+  ModelInfo,
+  ProjectStatus,
+  ProviderConfig
+} from "./types";
 
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   draft: "等待生成故事",
@@ -9,6 +14,14 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   rendered: "成片已导出",
   failed: "需要重试"
 };
+
+export const MODEL_CAPABILITY_ORDER: ModelCapability[] = [
+  "text",
+  "vision",
+  "image",
+  "speech",
+  "video"
+];
 
 export function formatDuration(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds));
@@ -32,6 +45,27 @@ export function groupModels(models: ModelInfo[]): Record<string, ModelInfo[]> {
     groups[model.capability]?.push(model);
   }
   return groups;
+}
+
+export function providerGroupKey(
+  provider: Pick<ProviderConfig, "id"> & { group_id?: string | null }
+): string {
+  return provider.group_id || provider.id;
+}
+
+export function defaultProtocolForCapability(
+  capability: ModelCapability,
+  baseUrl = ""
+): string {
+  const value = baseUrl.toLowerCase();
+  if (capability === "image") return "openai_images";
+  if (capability === "speech") return "openai_speech";
+  if (capability === "video") return "custom_video";
+  if (value.includes("anthropic")) return "anthropic_messages";
+  if (value.includes("generativelanguage") || value.includes("gemini")) {
+    return "gemini_generate_content";
+  }
+  return capability === "vision" ? "openai_vision" : "openai_chat";
 }
 
 export function readableError(error: unknown): string {

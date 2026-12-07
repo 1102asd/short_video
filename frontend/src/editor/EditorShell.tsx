@@ -72,7 +72,7 @@ function EditorWorkspace() {
         </main>
       ) : activeTab === "research" ? (
         <main className="tab-content" id="editor-workspace">
-          <ResearchPanel inline />
+          <ResearchPanel inline onOpenEditor={() => setActiveTab("editor")} />
         </main>
       ) : (
         <main className="tab-content" id="editor-workspace">

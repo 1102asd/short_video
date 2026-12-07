@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDuration, groupModels, nextAction, statusLabel } from "./utils";
+import {
+  defaultProtocolForCapability,
+  formatDuration,
+  groupModels,
+  nextAction,
+  providerGroupKey,
+  statusLabel
+} from "./utils";
 
 describe("formatDuration", () => {
   it("formats short video durations as minutes and seconds", () => {
@@ -43,5 +50,25 @@ describe("groupModels", () => {
     expect(grouped.text).toHaveLength(1);
     expect(grouped.image).toHaveLength(1);
     expect(grouped.video).toHaveLength(0);
+  });
+});
+
+describe("provider groups", () => {
+  it("keeps legacy routes in singleton groups", () => {
+    expect(providerGroupKey({ id: "old-route", group_id: null })).toBe(
+      "old-route"
+    );
+    expect(providerGroupKey({ id: "new-route", group_id: "supplier-1" })).toBe(
+      "supplier-1"
+    );
+  });
+
+  it("chooses a usable protocol for each capability", () => {
+    expect(
+      defaultProtocolForCapability("text", "https://api.anthropic.com/v1")
+    ).toBe("anthropic_messages");
+    expect(defaultProtocolForCapability("image")).toBe("openai_images");
+    expect(defaultProtocolForCapability("speech")).toBe("openai_speech");
+    expect(defaultProtocolForCapability("video")).toBe("custom_video");
   });
 });

@@ -58,6 +58,8 @@ export interface Job {
   message: string;
   error_message: string | null;
   revision: number;
+  payload_json: string;
+  result_count: number;
   created_at: string;
   updated_at: string;
 }
@@ -79,6 +81,7 @@ export type EditorTab = "editor" | "research" | "models";
 
 export interface ProviderConfig {
   id: string;
+  group_id: string;
   capability: ModelCapability;
   vendor: string;
   display_name: string;
@@ -97,6 +100,7 @@ export interface ProviderConfig {
 export interface ResearchSource {
   id: string;
   project_id: string;
+  job_id: string | null;
   platform: string;
   url: string;
   title: string;

@@ -99,6 +99,8 @@ class Job(Base):
     message: Mapped[str] = mapped_column(String(240), default="等待开始")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     revision: Mapped[int] = mapped_column(Integer, default=0)
+    payload_json: Mapped[str] = mapped_column(Text, default="{}")
+    result_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
@@ -175,6 +177,7 @@ class ProviderConfig(Base):
     __tablename__ = "provider_configs"
 
     id: Mapped[str] = mapped_column(String(80), primary_key=True, default=new_id)
+    group_id: Mapped[str] = mapped_column(String(80), default=new_id)
     capability: Mapped[str] = mapped_column(String(20))
     vendor: Mapped[str] = mapped_column(String(60), default="custom")
     display_name: Mapped[str] = mapped_column(String(120))
@@ -197,6 +200,7 @@ class ResearchSource(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     platform: Mapped[str] = mapped_column(String(40))
     url: Mapped[str] = mapped_column(String(1000))
     title: Mapped[str] = mapped_column(String(500), default="")

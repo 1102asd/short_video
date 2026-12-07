@@ -172,9 +172,8 @@ async def delete_model_provider(
     db: Session = Depends(get_db),
 ) -> Response:
     provider = db.get(ProviderConfig, provider_id)
-    if provider is None:
-        raise HTTPException(status_code=404, detail="模型配置不存在")
-    delete_provider(db, provider)
+    if provider is not None:
+        delete_provider(db, provider)
     return Response(status_code=204)
 
 
@@ -283,6 +282,28 @@ async def list_research_sources(
             select(ResearchSource)
             .where(ResearchSource.project_id == project_id)
             .order_by(ResearchSource.created_at.desc())
+        ).all()
+    )
+
+
+@router.get(
+    "/projects/{project_id}/research/tasks",
+    response_model=list[JobRead],
+)
+async def list_research_tasks(
+    project_id: str,
+    db: Session = Depends(get_db),
+) -> list[Job]:
+    get_project_or_404(db, project_id)
+    return list(
+        db.scalars(
+            select(Job)
+            .where(
+                Job.project_id == project_id,
+                Job.kind == "research",
+            )
+            .order_by(Job.created_at.desc())
+            .limit(20)
         ).all()
     )
 

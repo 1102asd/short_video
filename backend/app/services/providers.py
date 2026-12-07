@@ -7,7 +7,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ProviderConfig, utcnow
+from app.models import ProviderConfig, new_id, utcnow
 from app.schemas import (
     ModelRead,
     ProviderCreate,
@@ -71,6 +71,7 @@ def ensure_default_providers(session_factory) -> None:
             session.add(
                 ProviderConfig(
                     **item,
+                    group_id=item["id"],
                     enabled=1,
                     base_url=None,
                     model=None,
@@ -83,6 +84,7 @@ def ensure_default_providers(session_factory) -> None:
 def provider_read(provider: ProviderConfig) -> ProviderRead:
     return ProviderRead(
         id=provider.id,
+        group_id=provider.group_id or provider.id,
         capability=provider.capability,
         vendor=provider.vendor,
         display_name=provider.display_name,
@@ -145,20 +147,50 @@ def create_provider(
     payload: ProviderCreate,
     settings,
 ) -> ProviderRead:
+    if payload.group_id:
+        existing_route = session.scalar(
+            select(ProviderConfig).where(
+                ProviderConfig.group_id == payload.group_id,
+                ProviderConfig.capability == payload.capability,
+            )
+        )
+        if existing_route is not None:
+            update_payload = ProviderUpdate(
+                **payload.model_dump(exclude={"group_id"})
+            )
+            return update_provider(
+                session,
+                existing_route,
+                update_payload,
+                settings,
+            )
     if payload.is_default:
         _clear_default(session, payload.capability)
+    api_key_encrypted = (
+        encrypt_secret(payload.api_key, settings)
+        if payload.api_key
+        else None
+    )
+    if api_key_encrypted is None and payload.group_id:
+        keyed_sibling = session.scalar(
+            select(ProviderConfig)
+            .where(
+                ProviderConfig.group_id == payload.group_id,
+                ProviderConfig.api_key_encrypted.is_not(None),
+            )
+            .order_by(ProviderConfig.created_at)
+        )
+        if keyed_sibling is not None:
+            api_key_encrypted = keyed_sibling.api_key_encrypted
     provider = ProviderConfig(
+        group_id=payload.group_id or new_id(),
         capability=payload.capability,
         vendor=payload.vendor,
         display_name=payload.display_name,
         protocol=payload.protocol,
         base_url=payload.base_url,
         model=payload.model,
-        api_key_encrypted=(
-            encrypt_secret(payload.api_key, settings)
-            if payload.api_key
-            else None
-        ),
+        api_key_encrypted=api_key_encrypted,
         headers_json=payload.headers_json,
         options_json=payload.options_json,
         enabled=1 if payload.enabled else 0,

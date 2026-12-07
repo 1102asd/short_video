@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 from collections.abc import Callable
 
@@ -54,6 +55,7 @@ def enqueue_job(
     project_id: str,
     kind: str,
     runner: JobRunner,
+    payload: dict | None = None,
 ) -> Job:
     session_factory = app.state.session_factory
     with session_factory() as session:
@@ -65,6 +67,7 @@ def enqueue_job(
             kind=kind,
             revision=project.revision,
             message="已进入生成队列",
+            payload_json=json.dumps(payload or {}, ensure_ascii=False),
         )
         session.add(job)
         session.commit()
@@ -129,7 +132,9 @@ def _execute_job(session_factory, job_id: str, runner: JobRunner) -> None:
                 if job is not None:
                     job.status = "failed"
                     job.progress = 0
-                    job.message = "生成失败"
+                    job.message = (
+                        "检索失败" if job.kind == "research" else "生成失败"
+                    )
                     job.error_message = str(exc)
                     job.updated_at = utcnow()
                     session.commit()

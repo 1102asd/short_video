@@ -91,6 +91,8 @@ class JobRead(BaseModel):
     message: str
     error_message: str | None = None
     revision: int
+    payload_json: str = "{}"
+    result_count: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -122,6 +124,7 @@ class ProviderRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    group_id: str
     capability: str
     vendor: str
     display_name: str
@@ -138,6 +141,7 @@ class ProviderRead(BaseModel):
 
 
 class ProviderCreate(BaseModel):
+    group_id: str | None = Field(default=None, max_length=80)
     capability: str = Field(max_length=20)
     vendor: str = Field(default="custom", max_length=60)
     display_name: str = Field(min_length=1, max_length=120)
@@ -275,6 +279,7 @@ class ResearchSearchRequest(BaseModel):
     key_events: str = Field(default="", max_length=4000)
     platforms: list[str] = Field(min_length=1)
     max_results: int = Field(default=6, ge=1, le=30)
+    replace_existing: bool = False
 
 
 class ResearchGenerateRequest(BaseModel):
@@ -290,6 +295,7 @@ class ResearchSourceRead(BaseModel):
 
     id: str
     project_id: str
+    job_id: str | None = None
     platform: str
     url: str
     title: str

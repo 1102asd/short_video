@@ -16,11 +16,38 @@ import { useEditor } from "./EditorProvider";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const SESSION_COOKIE_HINTS: Record<string, string[]> = {
+  youtube: ["SID"],
+  tiktok: ["sessionid"],
+  douyin: ["sessionid"],
+  x: ["auth_token"],
+  weibo: ["SUB"],
+  xiaohongshu: ["web_session"]
+};
+
 interface TaskState {
   status: "idle" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
   progress: number;
   message: string;
   logs: string[];
+}
+
+function ResearchThumb({ source }: { source: ResearchSource }) {
+  const [failed, setFailed] = useState(false);
+  if (!source.thumbnail_url || failed) {
+    return <span className="research-thumb-placeholder">{source.platform}</span>;
+  }
+  return (
+    <img
+      src={source.thumbnail_url}
+      alt=""
+      referrerPolicy="no-referrer"
+      width={120}
+      height={68}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 async function waitForJob(
@@ -38,7 +65,13 @@ async function waitForJob(
   throw new Error("检索任务超时");
 }
 
-export function ResearchPanel({ inline = false }: { inline?: boolean }) {
+export function ResearchPanel({
+  inline = false,
+  onOpenEditor
+}: {
+  inline?: boolean;
+  onOpenEditor?: () => void;
+}) {
   const editor = useEditor();
   const [open, setOpen] = useState(false);
   const [platforms, setPlatforms] = useState<ResearchPlatform[]>([]);
@@ -49,8 +82,11 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
     "youtube"
   ]);
   const [sources, setSources] = useState<ResearchSource[]>([]);
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<Job[]>([]);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
   const [targetDuration, setTargetDuration] = useState(45);
+  const [appendMode, setAppendMode] = useState(true);
   const [proxyUrl, setProxyUrl] = useState("");
   const [bulkSessionJson, setBulkSessionJson] = useState("");
   const [editingSessionPlatform, setEditingSessionPlatform] = useState<
@@ -58,6 +94,9 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
   >(null);
   const [editingSessionJson, setEditingSessionJson] = useState("");
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<"search" | "generate" | null>(
+    null
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const [process, setProcess] = useState<TaskState>({
@@ -72,17 +111,46 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
   useEffect(() => {
     if (!visible) return;
     void loadPlatforms();
+    void loadSavedResearch();
     api
       .getNetworkSetting()
       .then((setting) => setProxyUrl(setting.proxy_url))
       .catch(() => undefined);
-    if (editor.project) {
-      api
-        .listResearchSources(editor.project.id)
-        .then(setSources)
-        .catch(() => undefined);
-    }
   }, [visible, editor.project?.id]);
+
+  async function loadSavedResearch() {
+    if (!editor.project) return;
+    try {
+      const [loadedSources, loadedTasks] = await Promise.all([
+        api.listResearchSources(editor.project.id),
+        api.listResearchTasks(editor.project.id)
+      ]);
+      // The panel shows one retrieval run at a time; older runs stay in
+      // history so they can be resumed without cluttering current results.
+      const latestJobId = loadedSources[0]?.job_id ?? null;
+      const currentSources = latestJobId
+        ? loadedSources.filter((source) => source.job_id === latestJobId)
+        : loadedSources;
+      setActiveJobId(latestJobId);
+      setSources(currentSources);
+      setTasks(loadedTasks);
+      setSelectedSources((current) => {
+        const valid = current.filter((id) =>
+          currentSources.some((source) => source.id === id)
+        );
+        return valid.length
+          ? valid
+          : currentSources.slice(0, 8).map((source) => source.id);
+      });
+      setActiveTab((current) =>
+        current && currentSources.some((source) => source.platform === current)
+          ? current
+          : currentSources[0]?.platform ?? null
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "加载检索记录失败");
+    }
+  }
 
   async function loadPlatforms() {
     try {
@@ -114,6 +182,7 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
   async function runSearch() {
     if (!editor.project || !outline.trim()) return;
     setBusy(true);
+    setBusyAction("search");
     setMessage("正在启动浏览器检索…");
     setProcess({
       status: "running",
@@ -127,32 +196,38 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
         key_people: people.trim(),
         key_events: events.trim(),
         platforms: selectedPlatforms,
-        max_results: 6
+        max_results: 6,
+        replace_existing: !appendMode
       });
       const job = await waitForJob(started.id, updateProcess);
       if (job.status !== "succeeded") {
         throw new Error(job.error_message || job.message);
       }
       const loaded = await api.listResearchSources(editor.project.id);
-      setSources(loaded);
-      setSelectedSources(loaded.slice(0, 8).map((source) => source.id));
+      const currentSources = loaded.filter((source) => source.job_id === job.id);
+      setActiveJobId(job.id);
+      setSources(currentSources);
+      setSelectedSources(currentSources.slice(0, 8).map((source) => source.id));
       setActiveTab((current) =>
-        current && loaded.some((source) => source.platform === current)
+        current && currentSources.some((source) => source.platform === current)
           ? current
-          : loaded[0]?.platform ?? null
+          : currentSources[0]?.platform ?? null
       );
+      setTasks(await api.listResearchTasks(editor.project.id));
       setMessage(job.message);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "检索失败");
       setProcess((current) => ({ ...current, status: "failed" }));
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function generateVideo() {
     if (!editor.project || !selectedSources.length) return;
     setBusy(true);
+    setBusyAction("generate");
     setMessage("正在根据资料生成视频…");
     setProcess({
       status: "running",
@@ -177,12 +252,17 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
       }
       await editor.reloadProject();
       setMessage(job.message);
-      setOpen(false);
+      if (onOpenEditor) {
+        onOpenEditor();
+      } else {
+        setOpen(false);
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "生成失败");
       setProcess((current) => ({ ...current, status: "failed" }));
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   }
 
@@ -206,7 +286,14 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
     }
     setMessage(null);
     try {
-      const parsed = JSON.parse(bulkSessionJson);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(bulkSessionJson);
+      } catch {
+        throw new Error(
+          "整体导入需要带 domain 的 Cookies JSON；单个平台请点“编辑”直接粘贴 Cookie 字符串"
+        );
+      }
       const counts = await api.importBulkResearchSessions(parsed);
       await loadPlatforms();
       const summary = Object.entries(counts)
@@ -236,16 +323,27 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
     if (!editingSessionPlatform) return;
     setMessage(null);
     try {
-      const parsed = JSON.parse(editingSessionJson);
-      const state = Array.isArray(parsed)
-        ? { cookies: parsed, origins: [] }
-        : parsed;
+      const raw = editingSessionJson.trim();
+      if (!raw) throw new Error("先粘贴 Cookie 字符串或 storage_state JSON");
+      let state: unknown = raw;
+      if (raw.startsWith("{") || raw.startsWith("[")) {
+        state = JSON.parse(raw);
+        if (Array.isArray(state)) state = { cookies: state, origins: [] };
+      }
       await api.saveResearchSession(editingSessionPlatform, state);
       await loadPlatforms();
-      setMessage(`${editingSessionPlatform} 登录状态已保存`);
+      const needed = SESSION_COOKIE_HINTS[editingSessionPlatform] ?? [];
+      const missing = needed.length
+        ? !needed.some((name) => raw.includes(`${name}=`))
+        : false;
+      setMessage(
+        missing
+          ? `已保存，但没有发现登录 Cookie（${needed.join("/")}），检索仍可能失败`
+          : `${editingSessionPlatform} 登录状态已保存`
+      );
       setEditingSessionPlatform(null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Cookies JSON 无效");
+      setMessage(error instanceof Error ? error.message : "Cookies 无效");
     }
   }
 
@@ -273,15 +371,35 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
     });
   }
 
+  function reuseTask(task: Job) {
+    try {
+      const payload = JSON.parse(task.payload_json || "{}");
+      setOutline(String(payload.outline ?? ""));
+      setPeople(String(payload.key_people ?? ""));
+      setEvents(String(payload.key_events ?? ""));
+      setSelectedPlatforms(
+        Array.isArray(payload.platforms) ? payload.platforms : ["youtube"]
+      );
+      setAppendMode(true);
+      setMessage("已载入历史检索条件，可修改后继续补充");
+    } catch {
+      setMessage("历史任务参数无法读取");
+    }
+  }
+
   function updateProcess(job: Job) {
+    const detail =
+      job.status === "failed" && job.error_message
+        ? job.error_message
+        : job.message;
     setProcess((current) => ({
       status: job.status,
       progress: job.progress,
-      message: job.message,
+      message: detail,
       logs:
-        current.logs[current.logs.length - 1] === job.message
+        current.logs[current.logs.length - 1] === detail
           ? current.logs
-          : [...current.logs, job.message]
+          : [...current.logs, detail]
     }));
   }
 
@@ -516,11 +634,16 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
                               <textarea
                                 rows={6}
                                 value={editingSessionJson}
-                                aria-label={`${platform.name} Cookies JSON`}
+                                placeholder="直接粘贴 Cookie：name=value; name2=value2，或 storage_state JSON"
+                                aria-label={`${platform.name} Cookies`}
                                 onChange={(event) =>
                                   setEditingSessionJson(event.target.value)
                                 }
                               />
+                              <small className="session-editor-hint">
+                                支持直接粘贴 a=b; c=d、浏览器复制的 cURL，或
+                                storage_state JSON
+                              </small>
                               <div>
                                 <button
                                   className="button button-primary"
@@ -544,6 +667,14 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
                       ))}
                   </div>
                 </details>
+                <label className="research-append">
+                  <input
+                    type="checkbox"
+                    checked={appendMode}
+                    onChange={(event) => setAppendMode(event.target.checked)}
+                  />
+                  保留已有资料并追加
+                </label>
                 <button
                   className="button button-primary research-search-button"
                   type="button"
@@ -551,7 +682,7 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
                   onClick={() => void runSearch()}
                 >
                   <Search size={15} />
-                  开始检索
+                  {busyAction === "search" ? "检索中…" : "开始检索"}
                 </button>
                 <div className={`research-process process-${process.status}`} aria-live="polite">
                   <div className="research-process-heading">
@@ -579,11 +710,57 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
                     ))}
                   </ol>
                 </div>
+                <div className="research-task-history">
+                  <div className="research-task-heading">
+                    <strong>检索记录</strong>
+                    <span>刷新后保留</span>
+                  </div>
+                  {tasks.slice(0, 6).map((task) => {
+                    let payload: Record<string, unknown> = {};
+                    try {
+                      payload = JSON.parse(task.payload_json || "{}");
+                    } catch {
+                      payload = {};
+                    }
+                    const platforms = Array.isArray(payload.platforms)
+                      ? payload.platforms.join(" / ")
+                      : "历史任务";
+                    return (
+                      <div className="research-task-row" key={task.id}>
+                        <div>
+                          <strong>
+                            {String(payload.outline ?? "历史检索").slice(0, 48)}
+                          </strong>
+                          <span>
+                            {platforms} · {task.result_count} 条 ·{" "}
+                            {task.status === "succeeded"
+                              ? "已完成"
+                              : task.status === "failed"
+                                ? "失败"
+                                : task.status === "cancelled"
+                                  ? "已取消"
+                                  : "进行中"}
+                          </span>
+                        </div>
+                        <button
+                          className="button button-quiet"
+                          type="button"
+                          onClick={() => reuseTask(task)}
+                        >
+                          补充
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {!tasks.length ? (
+                    <div className="research-task-empty">还没有检索记录</div>
+                  ) : null}
+                </div>
               </div>
 
               <div className="research-results">
                 <div className="research-results-heading">
-                  <strong>检索结果</strong>
+                  <strong>{activeJobId ? "本次检索结果" : "检索结果"}</strong>
                   <span>已选 {selectedSources.length} 条</span>
                 </div>
                 <div className="research-tabs" role="tablist" aria-label="平台结果">
@@ -614,19 +791,7 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
                       checked={selectedSources.includes(source.id)}
                       onChange={() => toggleSource(source.id)}
                     />
-                    {source.thumbnail_url ? (
-                      <img
-                        src={source.thumbnail_url}
-                        alt=""
-                        width={120}
-                        height={68}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className="research-thumb-placeholder">
-                        {source.platform}
-                      </span>
-                    )}
+                    <ResearchThumb source={source} />
                     <span className="research-source-copy">
                       <strong>{source.title || source.summary}</strong>
                       <small>
@@ -657,7 +822,15 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
             </div>
 
             <footer className="research-footer">
-              {message ? <span>{message}</span> : <span />}
+              {busyAction === "generate" ? (
+                <span>
+                  正在生成 {process.progress}% · {process.message}
+                </span>
+              ) : message ? (
+                <span>{message}</span>
+              ) : (
+                <span />
+              )}
               <div>
                 <label>
                   成片时长
@@ -679,7 +852,9 @@ export function ResearchPanel({ inline = false }: { inline?: boolean }) {
                   onClick={() => void generateVideo()}
                 >
                   <Sparkles size={15} />
-                  根据资料生成视频
+                  {busyAction === "generate"
+                    ? `正在生成 ${process.progress}%`
+                    : "根据资料生成视频"}
                 </button>
               </div>
             </footer>
