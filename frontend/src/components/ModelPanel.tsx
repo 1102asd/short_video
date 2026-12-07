@@ -23,6 +23,7 @@ import type {
 
 interface ModelPanelProps {
   open: boolean;
+  inline?: boolean;
   models: ModelInfo[];
   selectedModels: Record<ModelCapability, string>;
   onSelectModel: (capability: ModelCapability, modelId: string) => void;
@@ -64,6 +65,7 @@ function newForm(capability: ModelCapability = "text"): ProviderPayload {
 
 export function ModelPanel({
   open,
+  inline = false,
   models,
   selectedModels,
   onSelectModel,
@@ -75,16 +77,17 @@ export function ModelPanel({
   const [form, setForm] = useState<ProviderPayload>(newForm());
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open && !inline) return;
     void loadProviders();
     function handleKey(event: KeyboardEvent) {
       if (event.key === "Escape" && !editing) onClose();
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [open, editing, onClose]);
+  }, [open, inline, editing, onClose]);
 
   async function loadProviders() {
     try {
@@ -98,6 +101,7 @@ export function ModelPanel({
     setEditing("new");
     setMessage(null);
     setForm(newForm());
+    setModelOptions([]);
   }
 
   function startEdit(provider: ProviderConfig) {
@@ -116,16 +120,39 @@ export function ModelPanel({
       enabled: provider.enabled,
       is_default: provider.is_default
     });
+    setModelOptions([]);
+    if (provider.has_api_key && provider.base_url && provider.protocol !== "mock") {
+      api
+        .discoverProviderModels(provider.id)
+        .then((models) => setModelOptions(models))
+        .catch(() => undefined);
+    }
   }
 
   async function saveProvider() {
     setSaving(true);
     setMessage(null);
     try {
+      let saved: ProviderConfig;
       if (editing === "new") {
-        await api.createProvider(form);
+        saved = await api.createProvider(form);
       } else if (editing) {
-        await api.updateProvider(editing, form);
+        saved = await api.updateProvider(editing, form);
+      } else {
+        return;
+      }
+      if (!saved.model && saved.protocol !== "mock") {
+        try {
+          const discovered = await api.discoverProviderModels(saved.id);
+          if (discovered.length) {
+            saved = await api.updateProvider(saved.id, {
+              model: discovered[0]
+            });
+            setMessage(`已自动选择模型：${discovered[0]}`);
+          }
+        } catch {
+          setMessage("模型已保存，但模型列表获取失败，可手动填写");
+        }
       }
       await loadProviders();
       await onModelsChanged();
@@ -170,7 +197,31 @@ export function ModelPanel({
     }
   }
 
-  if (!open) return null;
+  async function fetchModelOptions() {
+    setMessage("正在获取模型列表…");
+    try {
+      const models =
+        editing && editing !== "new"
+          ? await api.discoverProviderModels(editing)
+          : await api.discoverModels({
+              base_url: form.base_url ?? "",
+              protocol: form.protocol,
+              api_key: form.api_key,
+              headers_json: form.headers_json
+            });
+      setModelOptions(models);
+      if (models.length && !form.model) {
+        setForm((current) => ({ ...current, model: models[0] }));
+      }
+      setMessage(
+        models.length ? `获取到 ${models.length} 个模型` : "没有获取到模型"
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "获取模型列表失败");
+    }
+  }
+
+  if (!open && !inline) return null;
   const grouped = Object.fromEntries(
     Object.keys(LABELS).map((capability) => [
       capability,
@@ -179,9 +230,15 @@ export function ModelPanel({
   ) as Record<ModelCapability, ProviderConfig[]>;
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+    <div
+      className={inline ? "model-inline-shell" : "modal-backdrop"}
+      role={inline ? undefined : "presentation"}
+      onMouseDown={inline ? undefined : onClose}
+    >
       <section
-        className="model-modal provider-modal"
+        className={`model-modal provider-modal ${
+          inline ? "model-inline-panel" : ""
+        }`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="models-title"
@@ -197,15 +254,17 @@ export function ModelPanel({
               <Plus size={15} />
               添加模型
             </button>
-            <button
-              className="icon-button"
-              type="button"
-              title="关闭模型面板"
-              aria-label="关闭模型面板"
-              onClick={onClose}
-            >
-              <X size={18} />
-            </button>
+            {inline ? null : (
+              <button
+                className="icon-button"
+                type="button"
+                title="关闭模型面板"
+                aria-label="关闭模型面板"
+                onClick={onClose}
+              >
+                <X size={18} />
+              </button>
+            )}
           </div>
         </header>
 
@@ -216,9 +275,11 @@ export function ModelPanel({
             form={form}
             editing={editing !== "new"}
             saving={saving}
+            modelOptions={modelOptions}
             onChange={setForm}
             onCancel={() => setEditing(null)}
             onSave={() => void saveProvider()}
+            onDiscover={() => void fetchModelOptions()}
           />
         ) : (
           <div className="model-groups provider-groups">
@@ -319,16 +380,20 @@ function ProviderEditor({
   form,
   editing,
   saving,
+  modelOptions,
   onChange,
   onCancel,
-  onSave
+  onSave,
+  onDiscover
 }: {
   form: ProviderPayload;
   editing: boolean;
   saving: boolean;
+  modelOptions: string[];
   onChange: (form: ProviderPayload) => void;
   onCancel: () => void;
   onSave: () => void;
+  onDiscover: () => void;
 }) {
   const capability = form.capability as ModelCapability;
   return (
@@ -398,13 +463,29 @@ function ProviderEditor({
         />
       </div>
       <div className="field-group">
-        <label htmlFor="provider-model">模型名</label>
-        <input
-          id="provider-model"
-          value={form.model ?? ""}
-          placeholder="model-name"
-          onChange={(event) => onChange({ ...form, model: event.target.value })}
-        />
+        <label htmlFor="provider-model">模型名（可留空自动获取）</label>
+        <div className="proxy-input-row">
+          <input
+            id="provider-model"
+            list="provider-model-options"
+            value={form.model ?? ""}
+            placeholder="留空时保存后自动获取"
+            onChange={(event) => onChange({ ...form, model: event.target.value })}
+          />
+          <button
+            className="button button-quiet"
+            type="button"
+            disabled={form.protocol === "mock"}
+            onClick={onDiscover}
+          >
+            获取列表
+          </button>
+        </div>
+        <datalist id="provider-model-options">
+          {modelOptions.map((model) => (
+            <option key={model} value={model} />
+          ))}
+        </datalist>
       </div>
       <div className="field-group">
         <label htmlFor="provider-api-key">API Key</label>

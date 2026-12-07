@@ -170,6 +170,13 @@ class ProviderTestResult(BaseModel):
     message: str
 
 
+class ProviderDiscoveryRequest(BaseModel):
+    base_url: str = Field(min_length=1, max_length=500)
+    protocol: str = Field(min_length=1, max_length=80)
+    api_key: str | None = Field(default=None, max_length=4000)
+    headers_json: str = "{}"
+
+
 class AssetRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

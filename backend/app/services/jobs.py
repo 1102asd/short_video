@@ -109,7 +109,8 @@ def _execute_job(session_factory, job_id: str, runner: JobRunner) -> None:
                 if job.status == "running":
                     job.status = "succeeded"
                     job.progress = 100
-                    job.message = "生成完成"
+                    if job.message == "正在处理":
+                        job.message = "生成完成"
                 job.updated_at = utcnow()
                 session.commit()
             except StaleJobError as exc:

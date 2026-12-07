@@ -224,6 +224,20 @@ export const api = {
       `/api/providers/${providerId}/test`,
       { method: "POST" }
     ),
+  discoverModels: (payload: {
+    base_url: string;
+    protocol: string;
+    api_key?: string | null;
+    headers_json: string;
+  }) =>
+    request<string[]>("/api/providers/discover-models", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  discoverProviderModels: (providerId: string) =>
+    request<string[]>(`/api/providers/${providerId}/discover-models`, {
+      method: "POST"
+    }),
   listResearchPlatforms: () =>
     request<ResearchPlatform[]>("/api/research/platforms"),
   getNetworkSetting: () =>

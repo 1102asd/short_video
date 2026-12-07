@@ -58,8 +58,8 @@ def main() -> None:
         assert_no_horizontal_overflow(page, "desktop", 1440)
         page.screenshot(path=str(OUTPUT / "desktop-editor.png"), full_page=True)
 
-        page.get_by_role("button", name="模型能力", exact=True).click()
-        page.get_by_role("dialog", name="模型配置").wait_for()
+        page.get_by_role("tab", name="模型配置", exact=True).click()
+        page.get_by_role("heading", name="模型配置", exact=True).wait_for()
         page.get_by_role("button", name="添加模型", exact=True).click()
         page.locator("#provider-name").fill("E2E DeepSeek")
         page.locator("#provider-vendor").fill("deepseek")
@@ -68,11 +68,11 @@ def main() -> None:
         page.locator("#provider-model").fill("deepseek-chat")
         page.locator("#provider-api-key").fill("sk-e2e-secret")
         page.get_by_role("button", name="保存模型", exact=True).click()
-        page.get_by_text("E2E DeepSeek", exact=True).wait_for()
-        page.get_by_role("button", name="关闭模型面板", exact=True).click()
+        page.get_by_text("E2E DeepSeek", exact=True).first.wait_for()
+        page.get_by_role("tab", name="编辑", exact=True).click()
 
-        page.get_by_role("button", name="跨平台检索", exact=True).click()
-        page.get_by_role("dialog", name="跨平台检索成片").wait_for()
+        page.get_by_role("tab", name="获取资料", exact=True).click()
+        page.get_by_role("heading", name="跨平台检索成片").wait_for()
         page.locator(".session-manager summary").click()
         page.locator(".cookie-editor textarea").fill(
             json.dumps(
@@ -100,6 +100,9 @@ def main() -> None:
         page.locator(".research-platforms label", has_text="YouTube").locator(
             "input"
         ).uncheck()
+        page.locator(".research-platforms label", has_text="示例检索").locator(
+            "input"
+        ).check()
         page.locator("#research-outline").fill(
             "城市交通规划变化，关键人物是规划师和通勤者，关键事件是新地铁开通"
         )
@@ -110,9 +113,8 @@ def main() -> None:
             full_page=True,
         )
         page.get_by_role("button", name="根据资料生成视频", exact=True).click()
-        page.get_by_role(
-            "dialog", name="跨平台检索成片"
-        ).wait_for(state="hidden", timeout=120_000)
+        page.get_by_text("已根据", exact=False).first.wait_for(timeout=120_000)
+        page.get_by_role("tab", name="编辑", exact=True).click()
 
         page.locator('input[type="file"]').set_input_files(str(upload_path))
         page.get_by_text("mujian-e2e-upload.png", exact=False).wait_for()

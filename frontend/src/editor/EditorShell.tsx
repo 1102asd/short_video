@@ -8,11 +8,13 @@ import { EditorHeader } from "./EditorHeader";
 import { EditorProvider, useEditor } from "./EditorProvider";
 import { InspectorPanel } from "./InspectorPanel";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { ResearchPanel } from "./ResearchPanel";
 import { Timeline } from "./Timeline";
+import type { EditorTab } from "../types";
 
 function EditorWorkspace() {
   const editor = useEditor();
-  const [modelsOpen, setModelsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<EditorTab>("editor");
   const [newProjectOpen, setNewProjectOpen] = useState(false);
 
   if (editor.loading) {
@@ -42,7 +44,8 @@ function EditorWorkspace() {
         跳到编辑器
       </a>
       <EditorHeader
-        onOpenModels={() => setModelsOpen(true)}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
         onNewProject={() => setNewProjectOpen(true)}
       />
       {editor.error ? (
@@ -60,20 +63,30 @@ function EditorWorkspace() {
           </button>
         </div>
       ) : null}
-      <main className="editor-workspace" id="editor-workspace">
-        <AssetPanel />
-        <CanvasPreview />
-        <InspectorPanel />
-        <Timeline />
-      </main>
-      <ModelPanel
-        open={modelsOpen}
-        models={editor.models}
-        selectedModels={editor.selectedModels}
-        onSelectModel={editor.selectModel}
-        onModelsChanged={editor.refreshModels}
-        onClose={() => setModelsOpen(false)}
-      />
+      {activeTab === "editor" ? (
+        <main className="editor-workspace" id="editor-workspace">
+          <AssetPanel />
+          <CanvasPreview />
+          <InspectorPanel />
+          <Timeline />
+        </main>
+      ) : activeTab === "research" ? (
+        <main className="tab-content" id="editor-workspace">
+          <ResearchPanel inline />
+        </main>
+      ) : (
+        <main className="tab-content" id="editor-workspace">
+          <ModelPanel
+            open
+            inline
+            models={editor.models}
+            selectedModels={editor.selectedModels}
+            onSelectModel={editor.selectModel}
+            onModelsChanged={editor.refreshModels}
+            onClose={() => setActiveTab("editor")}
+          />
+        </main>
+      )}
       <NewProjectDialog
         open={newProjectOpen}
         canClose

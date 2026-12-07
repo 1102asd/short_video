@@ -11,6 +11,7 @@ from app.models import ProviderConfig, utcnow
 from app.schemas import (
     ModelRead,
     ProviderCreate,
+    ProviderDiscoveryRequest,
     ProviderRead,
     ProviderTestResult,
     ProviderUpdate,
@@ -127,7 +128,11 @@ def list_available_models(session: Session) -> list[ModelRead]:
             display_name=provider.display_name,
             protocol=provider.protocol,
             available=provider.protocol == "mock"
-            or bool(provider.api_key_encrypted and provider.base_url),
+            or bool(
+                provider.api_key_encrypted
+                and provider.base_url
+                and provider.model
+            ),
             model=provider.model,
             is_default=bool(provider.is_default),
         )
@@ -304,6 +309,93 @@ def test_provider(provider: ProviderConfig, settings) -> ProviderTestResult:
     except httpx.HTTPError as exc:
         return ProviderTestResult(ok=False, message=f"连接失败：{exc}")
     return ProviderTestResult(ok=True, message="连接成功")
+
+
+def discover_models(payload: ProviderDiscoveryRequest) -> list[str]:
+    return _fetch_model_ids(
+        payload.base_url,
+        payload.protocol,
+        payload.api_key or "",
+        _parse_headers(payload.headers_json),
+    )
+
+
+def discover_provider_models(
+    provider: ProviderConfig,
+    settings,
+) -> list[str]:
+    api_key, headers, _ = provider_credentials(provider, settings)
+    return _fetch_model_ids(
+        provider.base_url or "",
+        provider.protocol,
+        api_key,
+        headers,
+    )
+
+
+def _fetch_model_ids(
+    base_url: str,
+    protocol: str,
+    api_key: str,
+    headers: dict[str, str],
+) -> list[str]:
+    if protocol == "mock":
+        return []
+    if not base_url or not api_key:
+        raise ValueError("先填写 Base URL 和 API Key")
+    base = base_url.rstrip("/")
+    try:
+        with httpx.Client(timeout=15) as client:
+            if protocol in {"openai_chat", "openai_vision", "openai_images", "openai_speech"}:
+                response = client.get(
+                    f"{base}/models",
+                    headers={"Authorization": f"Bearer {api_key}", **headers},
+                )
+            elif protocol == "anthropic_messages":
+                response = client.get(
+                    f"{base}/models",
+                    headers={
+                        "x-api-key": api_key,
+                        "anthropic-version": "2023-06-01",
+                        **headers,
+                    },
+                )
+            elif protocol == "gemini_generate_content":
+                response = client.get(
+                    f"{base}/models",
+                    params={"key": api_key},
+                    headers=headers,
+                )
+            else:
+                raise ValueError("该协议暂不支持自动获取模型列表")
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ValueError(f"获取模型列表失败：{exc}") from exc
+    payload = response.json()
+    if isinstance(payload, dict):
+        items = payload.get("data") or payload.get("models") or []
+    else:
+        items = payload
+    models: list[str] = []
+    for item in items:
+        if isinstance(item, str):
+            value = item
+        elif isinstance(item, dict):
+            value = item.get("id") or item.get("name") or ""
+        else:
+            continue
+        value = str(value).removeprefix("models/")
+        if value and value not in models:
+            models.append(value)
+    return models
+
+
+def _parse_headers(value: str) -> dict[str, str]:
+    try:
+        data = json.loads(value or "{}")
+    except json.JSONDecodeError as exc:
+        raise ValueError("请求头 JSON 格式不正确") from exc
+    return {str(key): str(item) for key, item in data.items()}
 
 
 def _clear_default(session: Session, capability: str) -> None:

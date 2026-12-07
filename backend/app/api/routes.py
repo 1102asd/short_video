@@ -29,6 +29,7 @@ from app.schemas import (
     ProjectRead,
     ProjectUpdate,
     ProviderCreate,
+    ProviderDiscoveryRequest,
     ProviderRead,
     ProviderTestResult,
     ProviderUpdate,
@@ -52,6 +53,8 @@ from app.services.app_settings import get_setting, set_setting
 from app.services.providers import (
     create_provider,
     delete_provider,
+    discover_models,
+    discover_provider_models,
     list_providers,
     test_provider,
     update_provider,
@@ -137,6 +140,16 @@ async def create_model_provider(
     return create_provider(db, payload, request.app.state.settings)
 
 
+@router.post("/providers/discover-models", response_model=list[str])
+async def discover_provider_models_unsaved(
+    payload: ProviderDiscoveryRequest,
+) -> list[str]:
+    try:
+        return discover_models(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.patch("/providers/{provider_id}", response_model=ProviderRead)
 async def update_model_provider(
     provider_id: str,
@@ -176,6 +189,21 @@ async def test_model_provider(
         raise HTTPException(status_code=404, detail="模型配置不存在")
     try:
         return test_provider(provider, request.app.state.settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/providers/{provider_id}/discover-models", response_model=list[str])
+async def discover_saved_provider_models(
+    provider_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> list[str]:
+    provider = db.get(ProviderConfig, provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="模型配置不存在")
+    try:
+        return discover_provider_models(provider, request.app.state.settings)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

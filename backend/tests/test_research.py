@@ -15,9 +15,6 @@ def test_research_mock_pipeline_creates_sources_and_timeline(client):
         },
     ).json()
 
-    platforms = client.get("/api/research/platforms").json()
-    assert any(item["id"] == "mock" for item in platforms)
-
     search_job = client.post(
         f"/api/projects/{project['id']}/research/search",
         json={

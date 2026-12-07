@@ -22,8 +22,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         from app.services.jobs import recover_interrupted_jobs
+        from app.services.research import cleanup_mock_research_sources
 
         recover_interrupted_jobs(session_factory)
+        cleanup_mock_research_sources(session_factory, settings)
         if settings.seed_demo:
             from app.seed import ensure_demo_project
 

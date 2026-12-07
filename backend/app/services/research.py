@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import uuid
 from pathlib import Path
@@ -94,6 +95,7 @@ PLATFORM_DOMAINS = {
 
 
 def list_platform_statuses(settings) -> list[ResearchPlatformStatus]:
+    include_mock = os.getenv("SHORT_VIDEO_ENABLE_MOCK_RESEARCH") == "1"
     return [
         ResearchPlatformStatus(
             id=platform_id,
@@ -101,7 +103,17 @@ def list_platform_statuses(settings) -> list[ResearchPlatformStatus]:
             session_ready=session_path(settings, platform_id).exists(),
         )
         for platform_id, config in PLATFORMS.items()
+        if platform_id != "mock" or include_mock
     ]
+
+
+def cleanup_mock_research_sources(session_factory, settings) -> None:
+    with session_factory() as session:
+        session.execute(
+            delete(ResearchSource).where(ResearchSource.platform == "mock")
+        )
+        session.commit()
+    session_path(settings, "mock").unlink(missing_ok=True)
 
 
 def save_browser_session(settings, platform: str, state: dict | list) -> None:

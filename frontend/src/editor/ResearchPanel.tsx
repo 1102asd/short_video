@@ -16,17 +16,29 @@ import { useEditor } from "./EditorProvider";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForJob(jobId: string, timeoutMs = 180_000): Promise<Job> {
+interface TaskState {
+  status: "idle" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  progress: number;
+  message: string;
+  logs: string[];
+}
+
+async function waitForJob(
+  jobId: string,
+  onUpdate?: (job: Job) => void,
+  timeoutMs = 180_000
+): Promise<Job> {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const job = await api.getJob(jobId);
+    onUpdate?.(job);
     if (["succeeded", "failed", "cancelled"].includes(job.status)) return job;
     await sleep(700);
   }
   throw new Error("检索任务超时");
 }
 
-export function ResearchPanel() {
+export function ResearchPanel({ inline = false }: { inline?: boolean }) {
   const editor = useEditor();
   const [open, setOpen] = useState(false);
   const [platforms, setPlatforms] = useState<ResearchPlatform[]>([]);
@@ -34,8 +46,7 @@ export function ResearchPanel() {
   const [people, setPeople] = useState("");
   const [events, setEvents] = useState("");
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([
-    "youtube",
-    "mock"
+    "youtube"
   ]);
   const [sources, setSources] = useState<ResearchSource[]>([]);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
@@ -48,10 +59,18 @@ export function ResearchPanel() {
   const [editingSessionJson, setEditingSessionJson] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [process, setProcess] = useState<TaskState>({
+    status: "idle",
+    progress: 0,
+    message: "等待开始",
+    logs: []
+  });
   const sessionInputs = useRef<Record<string, HTMLInputElement | null>>({});
+  const visible = inline || open;
 
   useEffect(() => {
-    if (!open) return;
+    if (!visible) return;
     void loadPlatforms();
     api
       .getNetworkSetting()
@@ -63,7 +82,7 @@ export function ResearchPanel() {
         .then(setSources)
         .catch(() => undefined);
     }
-  }, [open, editor.project?.id]);
+  }, [visible, editor.project?.id]);
 
   async function loadPlatforms() {
     try {
@@ -96,6 +115,12 @@ export function ResearchPanel() {
     if (!editor.project || !outline.trim()) return;
     setBusy(true);
     setMessage("正在启动浏览器检索…");
+    setProcess({
+      status: "running",
+      progress: 0,
+      message: "准备检索",
+      logs: ["准备检索"]
+    });
     try {
       const started = await api.searchResearch(editor.project.id, {
         outline: outline.trim(),
@@ -104,16 +129,22 @@ export function ResearchPanel() {
         platforms: selectedPlatforms,
         max_results: 6
       });
-      const job = await waitForJob(started.id);
+      const job = await waitForJob(started.id, updateProcess);
       if (job.status !== "succeeded") {
         throw new Error(job.error_message || job.message);
       }
       const loaded = await api.listResearchSources(editor.project.id);
       setSources(loaded);
       setSelectedSources(loaded.slice(0, 8).map((source) => source.id));
+      setActiveTab((current) =>
+        current && loaded.some((source) => source.platform === current)
+          ? current
+          : loaded[0]?.platform ?? null
+      );
       setMessage(job.message);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "检索失败");
+      setProcess((current) => ({ ...current, status: "failed" }));
     } finally {
       setBusy(false);
     }
@@ -123,6 +154,12 @@ export function ResearchPanel() {
     if (!editor.project || !selectedSources.length) return;
     setBusy(true);
     setMessage("正在根据资料生成视频…");
+    setProcess({
+      status: "running",
+      progress: 0,
+      message: "准备生成视频",
+      logs: ["准备生成视频"]
+    });
     try {
       const started = await api.generateResearchVideo(
         editor.project.id,
@@ -134,7 +171,7 @@ export function ResearchPanel() {
           speech_model_id: editor.selectedModels.speech
         }
       );
-      const job = await waitForJob(started.id);
+      const job = await waitForJob(started.id, updateProcess);
       if (job.status !== "succeeded") {
         throw new Error(job.error_message || job.message);
       }
@@ -143,6 +180,7 @@ export function ResearchPanel() {
       setOpen(false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "生成失败");
+      setProcess((current) => ({ ...current, status: "failed" }));
     } finally {
       setBusy(false);
     }
@@ -235,21 +273,63 @@ export function ResearchPanel() {
     });
   }
 
+  function updateProcess(job: Job) {
+    setProcess((current) => ({
+      status: job.status,
+      progress: job.progress,
+      message: job.message,
+      logs:
+        current.logs[current.logs.length - 1] === job.message
+          ? current.logs
+          : [...current.logs, job.message]
+    }));
+  }
+
+  const platformCounts = sources.reduce<Record<string, number>>(
+    (counts, source) => {
+      counts[source.platform] = (counts[source.platform] ?? 0) + 1;
+      return counts;
+    },
+    {}
+  );
+  const platformOrder = [
+    "youtube",
+    "tiktok",
+    "douyin",
+    "x",
+    "weibo",
+    "xiaohongshu",
+    "mock"
+  ];
+  const resultTabs = Object.keys(platformCounts).sort(
+    (a, b) => platformOrder.indexOf(a) - platformOrder.indexOf(b)
+  );
+  const visibleSources = activeTab
+    ? sources.filter((source) => source.platform === activeTab)
+    : [];
+
   return (
     <>
-      <button
-        className="button button-quiet research-trigger"
-        type="button"
-        onClick={() => setOpen(true)}
-      >
-        <Search size={15} />
-        跨平台检索
-      </button>
+      {inline ? null : (
+        <button
+          className="button button-quiet research-trigger"
+          type="button"
+          onClick={() => setOpen(true)}
+        >
+          <Search size={15} />
+          跨平台检索
+        </button>
+      )}
 
-      {open ? (
-        <div className="modal-backdrop" role="presentation">
+      {visible ? (
+        <div
+          className={inline ? "research-inline-shell" : "modal-backdrop"}
+          role={inline ? undefined : "presentation"}
+        >
           <section
-            className="research-modal"
+            className={`research-modal ${
+              inline ? "research-inline-panel" : ""
+            }`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="research-title"
@@ -261,15 +341,17 @@ export function ResearchPanel() {
                   用 Playwright 浏览器会话获取公开页面信息。Cookies 可选，遇到登录墙时再配置。
                 </p>
               </div>
-              <button
-                className="icon-button"
-                type="button"
-                title="关闭检索"
-                aria-label="关闭检索"
-                onClick={() => setOpen(false)}
-              >
-                <X size={18} />
-              </button>
+              {inline ? null : (
+                <button
+                  className="icon-button"
+                  type="button"
+                  title="关闭检索"
+                  aria-label="关闭检索"
+                  onClick={() => setOpen(false)}
+                >
+                  <X size={18} />
+                </button>
+              )}
             </header>
 
             <div className="research-body">
@@ -471,6 +553,32 @@ export function ResearchPanel() {
                   <Search size={15} />
                   开始检索
                 </button>
+                <div className={`research-process process-${process.status}`} aria-live="polite">
+                  <div className="research-process-heading">
+                    <strong>执行过程</strong>
+                    <span>
+                      {process.status === "running"
+                        ? "进行中"
+                        : process.status === "queued"
+                          ? "排队中"
+                        : process.status === "succeeded"
+                          ? "已完成"
+                          : process.status === "failed"
+                            ? "失败"
+                            : process.status === "cancelled"
+                              ? "已取消"
+                              : "等待开始"}
+                    </span>
+                  </div>
+                  <div className="research-process-bar">
+                    <span style={{ width: `${process.progress}%` }} />
+                  </div>
+                  <ol>
+                    {process.logs.slice(-6).map((log, index) => (
+                      <li key={`${index}-${log}`}>{log}</li>
+                    ))}
+                  </ol>
+                </div>
               </div>
 
               <div className="research-results">
@@ -478,7 +586,23 @@ export function ResearchPanel() {
                   <strong>检索结果</strong>
                   <span>已选 {selectedSources.length} 条</span>
                 </div>
-                {sources.map((source) => (
+                <div className="research-tabs" role="tablist" aria-label="平台结果">
+                  {resultTabs.map((platform) => (
+                    <button
+                      key={platform}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === platform}
+                      className={activeTab === platform ? "is-active" : ""}
+                      onClick={() => setActiveTab(platform)}
+                    >
+                      {platforms.find((item) => item.id === platform)?.name ??
+                        platform}
+                      <span>{platformCounts[platform]}</span>
+                    </button>
+                  ))}
+                </div>
+                {visibleSources.map((source) => (
                   <label
                     className={`research-source ${
                       selectedSources.includes(source.id) ? "is-selected" : ""
@@ -526,6 +650,8 @@ export function ResearchPanel() {
                   <div className="research-empty">
                     输入大纲并选择平台后开始检索
                   </div>
+                ) : !visibleSources.length ? (
+                  <div className="research-empty">该平台没有检索结果</div>
                 ) : null}
               </div>
             </div>

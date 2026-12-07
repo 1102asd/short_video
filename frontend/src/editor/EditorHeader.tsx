@@ -1,20 +1,29 @@
 import {
   Aperture,
+  Clapperboard,
+  Cpu,
   Download,
   Film,
   Plus,
+  Search,
   Settings2
 } from "lucide-react";
 
 import { useEditor } from "./EditorProvider";
 import { formatDuration, statusLabel } from "../utils";
+import type { EditorTab } from "../types";
 
 interface EditorHeaderProps {
-  onOpenModels: () => void;
+  activeTab: EditorTab;
+  onTabChange: (tab: EditorTab) => void;
   onNewProject: () => void;
 }
 
-export function EditorHeader({ onOpenModels, onNewProject }: EditorHeaderProps) {
+export function EditorHeader({
+  activeTab,
+  onTabChange,
+  onNewProject
+}: EditorHeaderProps) {
   const editor = useEditor();
   const project = editor.project;
   if (!project) return null;
@@ -32,6 +41,39 @@ export function EditorHeader({ onOpenModels, onNewProject }: EditorHeaderProps) 
           <span>AI 视频生成与剪辑</span>
         </div>
       </div>
+
+      <nav className="workspace-tabs" role="tablist" aria-label="工作区">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "editor"}
+          className={activeTab === "editor" ? "is-active" : ""}
+          onClick={() => onTabChange("editor")}
+        >
+          <Clapperboard size={14} />
+          编辑
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "research"}
+          className={activeTab === "research" ? "is-active" : ""}
+          onClick={() => onTabChange("research")}
+        >
+          <Search size={14} />
+          获取资料
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "models"}
+          className={activeTab === "models" ? "is-active" : ""}
+          onClick={() => onTabChange("models")}
+        >
+          <Cpu size={14} />
+          模型配置
+        </button>
+      </nav>
 
       <div className="header-project">
         <label className="sr-only" htmlFor="project-switcher">
@@ -76,7 +118,7 @@ export function EditorHeader({ onOpenModels, onNewProject }: EditorHeaderProps) 
           type="button"
           title="模型能力"
           aria-label="模型能力"
-          onClick={onOpenModels}
+          onClick={() => onTabChange("models")}
         >
           <Settings2 size={18} />
         </button>

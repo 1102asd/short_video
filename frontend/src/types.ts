@@ -75,6 +75,8 @@ export interface ModelInfo {
 
 export type ModelCapability = ModelInfo["capability"];
 
+export type EditorTab = "editor" | "research" | "models";
+
 export interface ProviderConfig {
   id: string;
   capability: ModelCapability;
