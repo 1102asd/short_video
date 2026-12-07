@@ -181,7 +181,7 @@ export function ResearchPanel() {
       if (current.includes(sourceId)) {
         return current.filter((id) => id !== sourceId);
       }
-      return current.length >= 8 ? current : [...current, sourceId];
+      return [...current, sourceId];
     });
   }
 
@@ -375,7 +375,7 @@ export function ResearchPanel() {
               <div className="research-results">
                 <div className="research-results-heading">
                   <strong>检索结果</strong>
-                  <span>已选 {selectedSources.length}/8</span>
+                  <span>已选 {selectedSources.length} 条</span>
                 </div>
                 {sources.map((source) => (
                   <label
