@@ -95,9 +95,13 @@ def list_platform_statuses(settings) -> list[ResearchPlatformStatus]:
     ]
 
 
-def save_browser_session(settings, platform: str, state: dict) -> None:
+def save_browser_session(settings, platform: str, state: dict | list) -> None:
     if platform not in PLATFORMS:
         raise ValueError("未知平台")
+    if isinstance(state, list):
+        state = {"cookies": state, "origins": []}
+    if not isinstance(state, dict):
+        raise ValueError("Cookies 必须是数组或 storage_state 对象")
     path = session_path(settings, platform)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")

@@ -54,7 +54,7 @@ def test_research_mock_pipeline_creates_sources_and_timeline(client):
 def test_browser_session_state_can_be_saved(client):
     saved = client.post(
         "/api/research/platforms/youtube/session",
-        json={"cookies": [], "origins": []},
+        json=[{"name": "SID", "value": "demo", "domain": ".youtube.com", "path": "/"}],
     )
     assert saved.status_code == 204
 

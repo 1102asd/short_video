@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from typing import Any
+
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -184,8 +186,8 @@ async def research_platforms(request: Request) -> list[ResearchPlatformStatus]:
 @router.post("/research/platforms/{platform}/session", status_code=204)
 async def save_platform_session(
     platform: str,
-    payload: dict,
     request: Request,
+    payload: Any = Body(...),
 ) -> Response:
     try:
         save_browser_session(request.app.state.settings, platform, payload)

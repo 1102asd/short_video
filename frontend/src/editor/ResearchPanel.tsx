@@ -1,6 +1,7 @@
 import {
   ExternalLink,
   Search,
+  Save,
   Sparkles,
   Upload,
   X
@@ -38,6 +39,8 @@ export function ResearchPanel() {
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
   const [targetDuration, setTargetDuration] = useState(45);
   const [proxyUrl, setProxyUrl] = useState("");
+  const [sessionPlatform, setSessionPlatform] = useState("youtube");
+  const [sessionJson, setSessionJson] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const sessionInputs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -153,6 +156,26 @@ export function ResearchPanel() {
     }
   }
 
+  async function saveSessionText() {
+    if (!sessionJson.trim()) {
+      setMessage("先粘贴 Cookies 或 Playwright storage_state JSON");
+      return;
+    }
+    setMessage(null);
+    try {
+      const parsed = JSON.parse(sessionJson);
+      const state = Array.isArray(parsed)
+        ? { cookies: parsed, origins: [] }
+        : parsed;
+      await api.saveResearchSession(sessionPlatform, state);
+      await loadPlatforms();
+      setMessage(`${sessionPlatform} 登录状态已保存`);
+      setSessionJson("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Cookies JSON 无效");
+    }
+  }
+
   function toggleSource(sourceId: string) {
     setSelectedSources((current) => {
       if (current.includes(sourceId)) {
@@ -184,7 +207,9 @@ export function ResearchPanel() {
             <header>
               <div>
                 <h2 id="research-title">跨平台检索成片</h2>
-                <p>用 Playwright 浏览器会话获取公开页面信息，再筛选资料生成时间轴。</p>
+                <p>
+                  用 Playwright 浏览器会话获取公开页面信息。Cookies 可选，遇到登录墙时再配置。
+                </p>
               </div>
               <button
                 className="icon-button"
@@ -258,13 +283,50 @@ export function ResearchPanel() {
                         className={
                           platform.session_ready ? "session-ready" : "session-off"
                         }
-                        title={platform.session_ready ? "已保存登录状态" : "无登录状态"}
+                        title={
+                          platform.session_ready
+                            ? "已保存登录状态"
+                            : "无登录状态，仍会尝试打开公开页面"
+                        }
                       />
                     </label>
                   ))}
                 </div>
                 <details className="session-manager">
-                  <summary>平台登录状态</summary>
+                  <summary>平台登录状态（可选）</summary>
+                  <div className="cookie-editor">
+                    <div className="cookie-editor-heading">
+                      <select
+                        value={sessionPlatform}
+                        aria-label="选择 Cookies 平台"
+                        onChange={(event) => setSessionPlatform(event.target.value)}
+                      >
+                        {platforms
+                          .filter((platform) => platform.id !== "mock")
+                          .map((platform) => (
+                            <option key={platform.id} value={platform.id}>
+                              {platform.name}
+                            </option>
+                          ))}
+                      </select>
+                      <span>直接粘贴 Cookies 数组或 storage_state JSON</span>
+                    </div>
+                    <textarea
+                      rows={6}
+                      value={sessionJson}
+                      placeholder={'{"cookies": [...], "origins": []}'}
+                      onChange={(event) => setSessionJson(event.target.value)}
+                    />
+                    <button
+                      className="button button-primary"
+                      type="button"
+                      disabled={!sessionJson.trim()}
+                      onClick={() => void saveSessionText()}
+                    >
+                      <Save size={14} />
+                      保存 Cookies
+                    </button>
+                  </div>
                   <div>
                     {platforms
                       .filter((platform) => platform.id !== "mock")

@@ -1673,6 +1673,51 @@ input[type="range"] {
   gap: 8px;
 }
 
+.cookie-editor {
+  display: grid !important;
+  gap: 7px !important;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.cookie-editor-heading {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+}
+
+.cookie-editor-heading select {
+  min-height: 30px;
+  color: var(--paper);
+  background: #15191c;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 7px;
+}
+
+.cookie-editor-heading span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.cookie-editor textarea {
+  width: 100%;
+  resize: vertical;
+  color: var(--paper);
+  background: #15191c;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 9px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.cookie-editor .button {
+  justify-self: start;
+}
+
 .research-search-button {
   width: 100%;
 }
