@@ -36,6 +36,7 @@ interface EditorContextValue {
   models: ModelInfo[];
   selectedModels: Record<ModelCapability, string>;
   refreshModels: () => Promise<void>;
+  reloadProject: () => Promise<void>;
   job: Job | null;
   loading: boolean;
   busy: boolean;
@@ -67,6 +68,7 @@ interface EditorContextValue {
 
 const DEFAULT_MODELS: Record<ModelCapability, string> = {
   text: "mock-text",
+  vision: "mock-vision",
   image: "mock-image",
   video: "custom-video",
   speech: "mock-speech"
@@ -581,6 +583,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       models,
       selectedModels,
       refreshModels,
+      reloadProject: refreshProject,
       job,
       loading,
       busy,
@@ -617,6 +620,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       models,
       selectedModels,
       refreshModels,
+      refreshProject,
       job,
       loading,
       busy,

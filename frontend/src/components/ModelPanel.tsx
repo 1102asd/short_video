@@ -4,6 +4,7 @@ import {
   Image as ImageIcon,
   Pencil,
   Plus,
+  ScanEye,
   Star,
   TestTube2,
   Trash2,
@@ -31,6 +32,7 @@ interface ModelPanelProps {
 
 const LABELS = {
   text: { title: "文本", icon: Type },
+  vision: { title: "图片识别", icon: ScanEye },
   image: { title: "画面", icon: ImageIcon },
   video: { title: "视频", icon: Video },
   speech: { title: "配音", icon: AudioLines }
@@ -38,6 +40,7 @@ const LABELS = {
 
 const PROTOCOLS: Record<ModelCapability, string[]> = {
   text: ["mock", "openai_chat", "anthropic_messages", "gemini_generate_content"],
+  vision: ["mock", "openai_vision", "anthropic_messages", "gemini_generate_content"],
   image: ["mock", "openai_images"],
   speech: ["mock", "openai_speech"],
   video: ["mock", "custom_video"]
@@ -346,6 +349,7 @@ function ProviderEditor({
             }}
           >
             <option value="text">文本</option>
+            <option value="vision">图片识别</option>
             <option value="image">画面</option>
             <option value="speech">配音</option>
             <option value="video">视频</option>

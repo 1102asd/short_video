@@ -1,0 +1,368 @@
+import {
+  ExternalLink,
+  Search,
+  Sparkles,
+  Upload,
+  X
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { api } from "../api";
+import type { Job, ResearchPlatform, ResearchSource } from "../types";
+import { useEditor } from "./EditorProvider";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForJob(jobId: string, timeoutMs = 180_000): Promise<Job> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const job = await api.getJob(jobId);
+    if (["succeeded", "failed", "cancelled"].includes(job.status)) return job;
+    await sleep(700);
+  }
+  throw new Error("检索任务超时");
+}
+
+export function ResearchPanel() {
+  const editor = useEditor();
+  const [open, setOpen] = useState(false);
+  const [platforms, setPlatforms] = useState<ResearchPlatform[]>([]);
+  const [outline, setOutline] = useState("");
+  const [people, setPeople] = useState("");
+  const [events, setEvents] = useState("");
+  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([
+    "youtube",
+    "mock"
+  ]);
+  const [sources, setSources] = useState<ResearchSource[]>([]);
+  const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [targetDuration, setTargetDuration] = useState(45);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const sessionInputs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    void loadPlatforms();
+    if (editor.project) {
+      api
+        .listResearchSources(editor.project.id)
+        .then(setSources)
+        .catch(() => undefined);
+    }
+  }, [open, editor.project?.id]);
+
+  async function loadPlatforms() {
+    try {
+      setPlatforms(await api.listResearchPlatforms());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "加载平台失败");
+    }
+  }
+
+  function togglePlatform(platform: string) {
+    setSelectedPlatforms((current) =>
+      current.includes(platform)
+        ? current.filter((item) => item !== platform)
+        : [...current, platform]
+    );
+  }
+
+  async function runSearch() {
+    if (!editor.project || !outline.trim()) return;
+    setBusy(true);
+    setMessage("正在启动浏览器检索…");
+    try {
+      const started = await api.searchResearch(editor.project.id, {
+        outline: outline.trim(),
+        key_people: people.trim(),
+        key_events: events.trim(),
+        platforms: selectedPlatforms,
+        max_results: 6
+      });
+      const job = await waitForJob(started.id);
+      if (job.status !== "succeeded") {
+        throw new Error(job.error_message || job.message);
+      }
+      const loaded = await api.listResearchSources(editor.project.id);
+      setSources(loaded);
+      setSelectedSources(loaded.slice(0, 8).map((source) => source.id));
+      setMessage(job.message);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "检索失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function generateVideo() {
+    if (!editor.project || !selectedSources.length) return;
+    setBusy(true);
+    setMessage("正在根据资料生成视频…");
+    try {
+      const started = await api.generateResearchVideo(
+        editor.project.id,
+        selectedSources,
+        targetDuration,
+        {
+          text_model_id: editor.selectedModels.text,
+          image_model_id: editor.selectedModels.image,
+          speech_model_id: editor.selectedModels.speech
+        }
+      );
+      const job = await waitForJob(started.id);
+      if (job.status !== "succeeded") {
+        throw new Error(job.error_message || job.message);
+      }
+      await editor.reloadProject();
+      setMessage(job.message);
+      setOpen(false);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "生成失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importSession(platform: string, file: File | undefined) {
+    if (!file) return;
+    setMessage(null);
+    try {
+      const state = JSON.parse(await file.text());
+      await api.saveResearchSession(platform, state);
+      await loadPlatforms();
+      setMessage(`${platform} 登录状态已保存`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "登录状态导入失败");
+    }
+  }
+
+  function toggleSource(sourceId: string) {
+    setSelectedSources((current) => {
+      if (current.includes(sourceId)) {
+        return current.filter((id) => id !== sourceId);
+      }
+      return current.length >= 8 ? current : [...current, sourceId];
+    });
+  }
+
+  return (
+    <>
+      <button
+        className="button button-quiet research-trigger"
+        type="button"
+        onClick={() => setOpen(true)}
+      >
+        <Search size={15} />
+        跨平台检索
+      </button>
+
+      {open ? (
+        <div className="modal-backdrop" role="presentation">
+          <section
+            className="research-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="research-title"
+          >
+            <header>
+              <div>
+                <h2 id="research-title">跨平台检索成片</h2>
+                <p>用 Playwright 浏览器会话获取公开页面信息，再筛选资料生成时间轴。</p>
+              </div>
+              <button
+                className="icon-button"
+                type="button"
+                title="关闭检索"
+                aria-label="关闭检索"
+                onClick={() => setOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="research-body">
+              <div className="research-form">
+                <div className="field-group">
+                  <label htmlFor="research-outline">大纲</label>
+                  <textarea
+                    id="research-outline"
+                    rows={4}
+                    value={outline}
+                    onChange={(event) => setOutline(event.target.value)}
+                    placeholder="视频要讲什么，核心结论是什么…"
+                  />
+                </div>
+                <div className="field-row">
+                  <div className="field-group">
+                    <label htmlFor="research-people">关键人物</label>
+                    <input
+                      id="research-people"
+                      value={people}
+                      onChange={(event) => setPeople(event.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label htmlFor="research-events">关键事件</label>
+                    <input
+                      id="research-events"
+                      value={events}
+                      onChange={(event) => setEvents(event.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="research-platforms">
+                  {platforms.map((platform) => (
+                    <label key={platform.id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedPlatforms.includes(platform.id)}
+                        onChange={() => togglePlatform(platform.id)}
+                      />
+                      <span>{platform.name}</span>
+                      <i
+                        className={
+                          platform.session_ready ? "session-ready" : "session-off"
+                        }
+                        title={platform.session_ready ? "已保存登录状态" : "无登录状态"}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <details className="session-manager">
+                  <summary>平台登录状态</summary>
+                  <div>
+                    {platforms
+                      .filter((platform) => platform.id !== "mock")
+                      .map((platform) => (
+                        <div key={platform.id}>
+                          <span>{platform.name}</span>
+                          <button
+                            className="button button-quiet"
+                            type="button"
+                            onClick={() =>
+                              sessionInputs.current[platform.id]?.click()
+                            }
+                          >
+                            <Upload size={13} />
+                            导入 Cookies
+                          </button>
+                          <input
+                            ref={(node) => {
+                              sessionInputs.current[platform.id] = node;
+                            }}
+                            className="sr-only"
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={(event) =>
+                              void importSession(
+                                platform.id,
+                                event.target.files?.[0]
+                              )
+                            }
+                          />
+                        </div>
+                      ))}
+                  </div>
+                </details>
+                <button
+                  className="button button-primary research-search-button"
+                  type="button"
+                  disabled={busy || !outline.trim() || !selectedPlatforms.length}
+                  onClick={() => void runSearch()}
+                >
+                  <Search size={15} />
+                  开始检索
+                </button>
+              </div>
+
+              <div className="research-results">
+                <div className="research-results-heading">
+                  <strong>检索结果</strong>
+                  <span>已选 {selectedSources.length}/8</span>
+                </div>
+                {sources.map((source) => (
+                  <label
+                    className={`research-source ${
+                      selectedSources.includes(source.id) ? "is-selected" : ""
+                    }`}
+                    key={source.id}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedSources.includes(source.id)}
+                      onChange={() => toggleSource(source.id)}
+                    />
+                    {source.thumbnail_url ? (
+                      <img
+                        src={source.thumbnail_url}
+                        alt=""
+                        width={120}
+                        height={68}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="research-thumb-placeholder">
+                        {source.platform}
+                      </span>
+                    )}
+                    <span className="research-source-copy">
+                      <strong>{source.title || source.summary}</strong>
+                      <small>
+                        {source.platform} · {source.author || "未知作者"}
+                      </small>
+                      <span>{source.summary.slice(0, 180)}</span>
+                    </span>
+                    <a
+                      href={source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="打开来源"
+                      aria-label="打开来源"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <ExternalLink size={14} />
+                    </a>
+                  </label>
+                ))}
+                {!sources.length ? (
+                  <div className="research-empty">
+                    输入大纲并选择平台后开始检索
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <footer className="research-footer">
+              {message ? <span>{message}</span> : <span />}
+              <div>
+                <label>
+                  成片时长
+                  <input
+                    type="number"
+                    min={10}
+                    max={300}
+                    value={targetDuration}
+                    onChange={(event) =>
+                      setTargetDuration(Number(event.target.value))
+                    }
+                  />
+                  秒
+                </label>
+                <button
+                  className="button button-primary"
+                  type="button"
+                  disabled={busy || !selectedSources.length}
+                  onClick={() => void generateVideo()}
+                >
+                  <Sparkles size={15} />
+                  根据资料生成视频
+                </button>
+              </div>
+            </footer>
+          </section>
+        </div>
+      ) : null}
+    </>
+  );
+}

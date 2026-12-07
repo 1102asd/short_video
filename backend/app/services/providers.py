@@ -50,6 +50,14 @@ BUILTIN_PROVIDERS = [
         "protocol": "mock",
         "is_default": True,
     },
+    {
+        "id": "mock-vision",
+        "capability": "vision",
+        "vendor": "builtin",
+        "display_name": "离线图片识别",
+        "protocol": "mock",
+        "is_default": True,
+    },
 ]
 
 

@@ -6,7 +6,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adapters.registry import list_models
-from app.models import Asset, Job, Project, ProviderConfig, Scene, TimelineClip, utcnow
+from app.models import (
+    Asset,
+    Job,
+    Project,
+    ProviderConfig,
+    ResearchSource,
+    Scene,
+    TimelineClip,
+    utcnow,
+)
 from app.schemas import (
     AssetRead,
     ImageAssetGenerateRequest,
@@ -20,6 +29,10 @@ from app.schemas import (
     ProviderRead,
     ProviderTestResult,
     ProviderUpdate,
+    ResearchGenerateRequest,
+    ResearchPlatformStatus,
+    ResearchSearchRequest,
+    ResearchSourceRead,
     SceneRead,
     SceneUpdate,
     SpeechGenerateRequest,
@@ -45,6 +58,13 @@ from app.services.media import (
     start_speech_generation,
 )
 from app.services.rendering import start_render
+from app.services.research import (
+    delete_browser_session,
+    list_platform_statuses,
+    save_browser_session,
+    start_research,
+    start_research_video,
+)
 from app.services.story import start_story_generation
 from app.services.timeline import start_timeline_generation
 
@@ -138,6 +158,89 @@ async def test_model_provider(
         return test_provider(provider, request.app.state.settings)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/research/platforms", response_model=list[ResearchPlatformStatus])
+async def research_platforms(request: Request) -> list[ResearchPlatformStatus]:
+    return list_platform_statuses(request.app.state.settings)
+
+
+@router.post("/research/platforms/{platform}/session", status_code=204)
+async def save_platform_session(
+    platform: str,
+    payload: dict,
+    request: Request,
+) -> Response:
+    try:
+        save_browser_session(request.app.state.settings, platform, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(status_code=204)
+
+
+@router.delete("/research/platforms/{platform}/session", status_code=204)
+async def delete_platform_session(platform: str, request: Request) -> Response:
+    try:
+        delete_browser_session(request.app.state.settings, platform)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(status_code=204)
+
+
+@router.post(
+    "/projects/{project_id}/research/search",
+    response_model=JobRead,
+    status_code=202,
+)
+async def search_project_research(
+    project_id: str,
+    payload: ResearchSearchRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    return start_research(request.app, project_id, payload)
+
+
+@router.get(
+    "/projects/{project_id}/research/sources",
+    response_model=list[ResearchSourceRead],
+)
+async def list_research_sources(
+    project_id: str,
+    db: Session = Depends(get_db),
+) -> list[ResearchSource]:
+    get_project_or_404(db, project_id)
+    return list(
+        db.scalars(
+            select(ResearchSource)
+            .where(ResearchSource.project_id == project_id)
+            .order_by(ResearchSource.created_at.desc())
+        ).all()
+    )
+
+
+@router.post(
+    "/projects/{project_id}/research/generate",
+    response_model=JobRead,
+    status_code=202,
+)
+async def generate_research_video(
+    project_id: str,
+    payload: ResearchGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    return start_research_video(
+        request.app,
+        project_id,
+        payload.source_ids,
+        payload.target_duration,
+        payload.text_model_id,
+        payload.image_model_id,
+        payload.speech_model_id,
+    )
 
 
 @router.post(

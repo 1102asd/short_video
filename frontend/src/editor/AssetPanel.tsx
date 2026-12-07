@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 
 import { mediaUrl } from "../api";
 import { useEditor } from "./EditorProvider";
+import { ResearchPanel } from "./ResearchPanel";
 import type { Asset } from "../types";
 
 export function AssetPanel() {
@@ -86,6 +87,7 @@ export function AssetPanel() {
             旁白
           </button>
         </div>
+        <ResearchPanel />
       </section>
 
       <section className="asset-library">

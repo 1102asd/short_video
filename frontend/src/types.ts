@@ -64,7 +64,7 @@ export interface Job {
 
 export interface ModelInfo {
   id: string;
-  capability: "text" | "image" | "video" | "speech";
+  capability: "text" | "vision" | "image" | "video" | "speech";
   provider: string;
   display_name: string;
   protocol: string;
@@ -90,6 +90,31 @@ export interface ProviderConfig {
   is_default: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface ResearchSource {
+  id: string;
+  project_id: string;
+  platform: string;
+  url: string;
+  title: string;
+  summary: string;
+  author: string;
+  published_at: string | null;
+  thumbnail_url: string | null;
+  media_url: string | null;
+  media_type: string | null;
+  duration: number | null;
+  transcript: string;
+  rights_status: string;
+  selected: boolean;
+  created_at: string;
+}
+
+export interface ResearchPlatform {
+  id: string;
+  name: string;
+  session_ready: boolean;
 }
 
 export interface Asset {

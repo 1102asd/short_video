@@ -262,4 +262,47 @@ class SpeechAssetGenerateRequest(BaseModel):
     model_id: str = "mock-speech"
 
 
+class ResearchSearchRequest(BaseModel):
+    outline: str = Field(min_length=1, max_length=6000)
+    key_people: str = Field(default="", max_length=2000)
+    key_events: str = Field(default="", max_length=4000)
+    platforms: list[str] = Field(min_length=1)
+    max_results: int = Field(default=6, ge=1, le=30)
+
+
+class ResearchGenerateRequest(BaseModel):
+    source_ids: list[str] = Field(min_length=1)
+    target_duration: int = Field(default=45, ge=10, le=600)
+    text_model_id: str | None = None
+    image_model_id: str | None = None
+    speech_model_id: str | None = None
+
+
+class ResearchSourceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    project_id: str
+    platform: str
+    url: str
+    title: str
+    summary: str
+    author: str
+    published_at: str | None = None
+    thumbnail_url: str | None = None
+    media_url: str | None = None
+    media_type: str | None = None
+    duration: float | None = None
+    transcript: str
+    rights_status: str
+    selected: bool
+    created_at: datetime
+
+
+class ResearchPlatformStatus(BaseModel):
+    id: str
+    name: str
+    session_ready: bool
+
+
 ProjectRead.model_rebuild()

@@ -4,6 +4,8 @@ import type {
   ModelInfo,
   Project,
   ProviderConfig,
+  ResearchPlatform,
+  ResearchSource,
   TimelineClip
 } from "./types";
 
@@ -221,7 +223,54 @@ export const api = {
     request<{ ok: boolean; message: string }>(
       `/api/providers/${providerId}/test`,
       { method: "POST" }
-    )
+    ),
+  listResearchPlatforms: () =>
+    request<ResearchPlatform[]>("/api/research/platforms"),
+  saveResearchSession: (platform: string, state: unknown) =>
+    request<void>(`/api/research/platforms/${platform}/session`, {
+      method: "POST",
+      body: JSON.stringify(state)
+    }),
+  deleteResearchSession: (platform: string) =>
+    request<void>(`/api/research/platforms/${platform}/session`, {
+      method: "DELETE"
+    }),
+  searchResearch: (
+    projectId: string,
+    payload: {
+      outline: string;
+      key_people: string;
+      key_events: string;
+      platforms: string[];
+      max_results: number;
+    }
+  ) =>
+    request<Job>(`/api/projects/${projectId}/research/search`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  listResearchSources: (projectId: string) =>
+    request<ResearchSource[]>(
+      `/api/projects/${projectId}/research/sources`
+    ),
+  generateResearchVideo: (
+    projectId: string,
+    sourceIds: string[],
+    targetDuration: number,
+    modelIds: {
+      text_model_id?: string;
+      image_model_id?: string;
+      speech_model_id?: string;
+    }
+  ) =>
+    request<Job>(`/api/projects/${projectId}/research/generate`, {
+      method: "POST",
+      body: JSON.stringify({
+        source_ids: sourceIds,
+        target_duration: targetDuration,
+        ...modelIds
+      })
+    })
 };
 
 export interface ProviderPayload {

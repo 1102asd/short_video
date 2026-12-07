@@ -71,6 +71,25 @@ def main() -> None:
         page.get_by_text("E2E DeepSeek", exact=True).wait_for()
         page.get_by_role("button", name="关闭模型面板", exact=True).click()
 
+        page.get_by_role("button", name="跨平台检索", exact=True).click()
+        page.get_by_role("dialog", name="跨平台检索成片").wait_for()
+        page.locator(".research-platforms label", has_text="YouTube").locator(
+            "input"
+        ).uncheck()
+        page.locator("#research-outline").fill(
+            "城市交通规划变化，关键人物是规划师和通勤者，关键事件是新地铁开通"
+        )
+        page.get_by_role("button", name="开始检索", exact=True).click()
+        page.locator(".research-source").first.wait_for(timeout=60_000)
+        page.screenshot(
+            path=str(OUTPUT / "research-results.png"),
+            full_page=True,
+        )
+        page.get_by_role("button", name="根据资料生成视频", exact=True).click()
+        page.get_by_role(
+            "dialog", name="跨平台检索成片"
+        ).wait_for(state="hidden", timeout=120_000)
+
         page.locator('input[type="file"]').set_input_files(str(upload_path))
         page.get_by_text("mujian-e2e-upload.png", exact=False).wait_for()
         page.get_by_role(
