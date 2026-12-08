@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -49,6 +49,7 @@ from app.schemas import (
     TimelineSplitRequest,
 )
 from app.services.assets import generate_image_asset, generate_speech_asset, upload_asset
+from app.services.happywan import start_happywan
 from app.services.app_settings import get_setting, set_setting
 from app.services.providers import (
     create_provider,
@@ -64,6 +65,7 @@ from app.services.media import (
     start_scene_image_generation,
     start_speech_generation,
 )
+from app.services.platform_login import get_login, start_login
 from app.services.rendering import start_render
 from app.services.research import (
     delete_browser_session,
@@ -253,6 +255,44 @@ async def delete_platform_session(platform: str, request: Request) -> Response:
     return Response(status_code=204)
 
 
+@router.post("/research/platforms/{platform}/login/start")
+async def start_platform_login(
+    platform: str,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict:
+    proxy_url = get_setting(db, "network_proxy", "")
+    try:
+        flow = start_login(request.app.state.settings, platform, proxy_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"session_id": flow.id, **flow.snapshot()}
+
+
+@router.get("/research/platforms/{platform}/login/{session_id}")
+async def platform_login_status(platform: str, session_id: str) -> dict:
+    flow = get_login(session_id)
+    if flow is None or flow.platform != platform:
+        raise HTTPException(status_code=404, detail="登录会话不存在")
+    return flow.snapshot()
+
+
+@router.get("/research/platforms/{platform}/login/{session_id}/qr")
+async def platform_login_qr(platform: str, session_id: str) -> FileResponse:
+    flow = get_login(session_id)
+    if (
+        flow is None
+        or flow.platform != platform
+        or not flow.qr_path.exists()
+    ):
+        raise HTTPException(status_code=404, detail="二维码不存在")
+    return FileResponse(
+        flow.qr_path,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @router.post(
     "/projects/{project_id}/research/search",
     response_model=JobRead,
@@ -306,6 +346,20 @@ async def list_research_tasks(
             .limit(20)
         ).all()
     )
+
+
+@router.post("/projects/{project_id}/research/happywan", response_model=JobRead, status_code=202)
+async def generate_happywan(
+    project_id: str,
+    request: Request,
+    target_duration: int = Query(45, ge=10, le=300),
+    db: Session = Depends(get_db),
+) -> Job:
+    get_project_or_404(db, project_id)
+    try:
+        return start_happywan(request.app, project_id, target_duration)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post(

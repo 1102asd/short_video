@@ -325,15 +325,24 @@ export function EditorProvider({ children }: { children: ReactNode }) {
     setModels(loadedModels);
     setSelectedModels((current) => {
       const next = { ...current };
+      const preferred = preferredModels(loadedModels);
       for (const capability of Object.keys(next) as ModelCapability[]) {
+        const selectedDefault = loadedModels.find(
+          (model) =>
+            model.capability === capability &&
+            model.available &&
+            model.is_default
+        );
         const stillAvailable = loadedModels.some(
           (model) =>
             model.id === next[capability] &&
             model.capability === capability &&
             model.available
         );
-        if (!stillAvailable) {
-          next[capability] = preferredModels(loadedModels)[capability];
+        if (selectedDefault) {
+          next[capability] = selectedDefault.id;
+        } else if (!stillAvailable) {
+          next[capability] = preferred[capability];
         }
       }
       return next;

@@ -265,6 +265,19 @@ export const api = {
     request<void>(`/api/research/platforms/${platform}/session`, {
       method: "DELETE"
     }),
+  startPlatformLogin: (platform: string) =>
+    request<{
+      session_id: string;
+      status: string;
+      error: string | null;
+      qr_url: string | null;
+    }>(`/api/research/platforms/${platform}/login/start`, { method: "POST" }),
+  getPlatformLogin: (platform: string, sessionId: string) =>
+    request<{
+      status: string;
+      error: string | null;
+      qr_url: string | null;
+    }>(`/api/research/platforms/${platform}/login/${sessionId}`),
   searchResearch: (
     projectId: string,
     payload: {
@@ -286,6 +299,10 @@ export const api = {
     ),
   listResearchTasks: (projectId: string) =>
     request<Job[]>(`/api/projects/${projectId}/research/tasks`),
+  generateHappyWan: (projectId: string, duration: number) =>
+    request<Job>(`/api/projects/${projectId}/research/happywan?target_duration=${duration}`, {
+      method: "POST"
+    }),
   generateResearchVideo: (
     projectId: string,
     sourceIds: string[],

@@ -23,6 +23,60 @@ export const MODEL_CAPABILITY_ORDER: ModelCapability[] = [
   "video"
 ];
 
+export interface ProtocolOption {
+  value: string;
+  label: string;
+  capabilities: ModelCapability[];
+}
+
+export const MODEL_PROTOCOL_OPTIONS: ProtocolOption[] = [
+  {
+    value: "mock",
+    label: "本地 Mock",
+    capabilities: MODEL_CAPABILITY_ORDER
+  },
+  {
+    value: "openai_chat",
+    label: "Chat 补全",
+    capabilities: ["text"]
+  },
+  {
+    value: "openai_vision",
+    label: "图片识别",
+    capabilities: ["vision"]
+  },
+  {
+    value: "openai_images",
+    label: "生图",
+    capabilities: ["image"]
+  },
+  {
+    value: "openai_speech",
+    label: "语音合成",
+    capabilities: ["speech"]
+  },
+  {
+    value: "anthropic_messages",
+    label: "Anthropic Messages",
+    capabilities: ["text", "vision"]
+  },
+  {
+    value: "gemini_generate_content",
+    label: "Gemini 内容生成",
+    capabilities: ["text", "vision"]
+  },
+  {
+    value: "happywan",
+    label: "阿里云 HappyWan",
+    capabilities: ["video"]
+  },
+  {
+    value: "custom_video",
+    label: "自定义视频",
+    capabilities: ["video"]
+  }
+];
+
 export function formatDuration(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds));
   const minutes = Math.floor(safe / 60);
@@ -51,6 +105,37 @@ export function providerGroupKey(
   provider: Pick<ProviderConfig, "id"> & { group_id?: string | null }
 ): string {
   return provider.group_id || provider.id;
+}
+
+export function groupProviderConfigs(
+  providers: ProviderConfig[]
+): ProviderConfig[][] {
+  const groups = new Map<string, ProviderConfig[]>();
+  for (const provider of providers) {
+    const key = providerGroupKey(provider);
+    const group = groups.get(key);
+    if (group) {
+      group.push(provider);
+    } else {
+      groups.set(key, [provider]);
+    }
+  }
+  return [...groups.values()];
+}
+
+export function protocolOptionsForCapability(
+  capability: ModelCapability
+): ProtocolOption[] {
+  return MODEL_PROTOCOL_OPTIONS.filter((option) =>
+    option.capabilities.includes(capability)
+  );
+}
+
+export function protocolLabel(value: string): string {
+  return (
+    MODEL_PROTOCOL_OPTIONS.find((option) => option.value === value)?.label ??
+    value
+  );
 }
 
 export function defaultProtocolForCapability(

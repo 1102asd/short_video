@@ -410,17 +410,98 @@ def _xhs_error(payloads: list[dict]) -> str | None:
     return None
 
 
+def _xhs_api_search(
+    state_path: Path,
+    query: str,
+    limit: int,
+) -> list[dict]:
+    """Call XHS search directly with signed headers; no browser involved."""
+    import httpx
+    from xhshow import Xhshow
+
+    if not state_path.exists():
+        raise RuntimeError("小红书未登录：请粘贴包含 web_session 的 Cookies")
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    cookies = {
+        cookie["name"]: cookie["value"]
+        for cookie in state.get("cookies") or []
+    }
+    if not cookies.get("web_session"):
+        raise RuntimeError("小红书未登录：请粘贴包含 web_session 的 Cookies")
+
+    payload = {
+        "keyword": query,
+        "page": 1,
+        "page_size": max(20, limit),
+        "search_id": uuid.uuid4().hex[:20],
+        "sort": "general",
+        "note_type": 0,
+        "ext_flags": [],
+        "geo": "",
+        "image_formats": ["jpg", "webp", "avif"],
+        "message_id": "sending",
+        "session_id": str(uuid.uuid4()),
+    }
+    uri = "/api/sns/web/v2/search/notes"
+    headers = Xhshow().sign_headers("POST", uri, cookies, payload=payload)
+    headers.update(
+        {
+            "content-type": "application/json;charset=UTF-8",
+            "origin": "https://www.xiaohongshu.com",
+            "referer": "https://www.xiaohongshu.com/",
+        }
+    )
+    with httpx.Client(timeout=30) as client:
+        response = client.post(
+            f"https://so.xiaohongshu.com{uri}",
+            headers=headers,
+            cookies=cookies,
+            json=payload,
+        )
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise RuntimeError(f"小红书返回了无法解析的响应：{response.status_code}") from exc
+    if data.get("code") != 0:
+        message = data.get("msg") or f"接口返回 {data.get('code')}"
+        raise RuntimeError(
+            f"小红书搜索失败：{message}。请重新复制浏览器里的完整 Cookies"
+        )
+    items = _xhs_items([data], limit)
+    if not items:
+        raise RuntimeError("小红书没有返回可解析的笔记")
+    return items
+
+
 def list_platform_statuses(settings) -> list[ResearchPlatformStatus]:
     include_mock = os.getenv("SHORT_VIDEO_ENABLE_MOCK_RESEARCH") == "1"
     return [
         ResearchPlatformStatus(
             id=platform_id,
             name=config["name"],
-            session_ready=session_path(settings, platform_id).exists(),
+            session_ready=_session_ready(settings, platform_id),
         )
         for platform_id, config in PLATFORMS.items()
         if platform_id != "mock" or include_mock
     ]
+
+
+def _session_ready(settings, platform: str) -> bool:
+    path = session_path(settings, platform)
+    if not path.exists():
+        return False
+    if platform != "xiaohongshu":
+        return True
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return False
+    names = {
+        cookie.get("name") for cookie in state.get("cookies") or []
+    }
+    if "id_token" in names or "customer-sso-sid" in names:
+        return True
+    return any(name.startswith("x-user-id-") for name in names if name)
 
 
 def cleanup_mock_research_sources(session_factory, settings) -> None:
@@ -470,6 +551,36 @@ def _cookies_from_header(raw: str, platform: str) -> list[dict]:
     return cookies
 
 
+def _cookies_from_netscape(raw: str) -> list[dict]:
+    """Parse cookies.txt exported by common browser extensions."""
+    cookies: list[dict] = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 7:
+            continue
+        domain, _flag, path, secure, expiry, name, value = fields
+        try:
+            expires = int(float(expiry))
+        except ValueError:
+            expires = -1
+        cookies.append(
+            {
+                "name": name,
+                "value": value,
+                "domain": domain,
+                "path": path or "/",
+                "expires": expires,
+                "httpOnly": False,
+                "secure": secure.upper() == "TRUE",
+                "sameSite": "Lax",
+            }
+        )
+    return cookies
+
+
 def save_browser_session(settings, platform: str, state: dict | list | str) -> None:
     if platform not in PLATFORMS:
         raise ValueError("未知平台")
@@ -481,7 +592,11 @@ def save_browser_session(settings, platform: str, state: dict | list | str) -> N
             except json.JSONDecodeError:
                 pass
         if isinstance(state, str):
-            cookies = _cookies_from_header(state, platform)
+            cookies = (
+                _cookies_from_netscape(state)
+                if "\t" in state
+                else _cookies_from_header(state, platform)
+            )
             if not cookies:
                 raise ValueError(
                     "没有识别到 Cookie，请粘贴 name=value; name2=value2 格式"
@@ -690,6 +805,8 @@ def search_platform(
             }
             for index in range(1, min(limit, 4) + 1)
         ]
+    if platform == "xiaohongshu":
+        return _xhs_api_search(state_path, query, limit)
     config = PLATFORMS[platform]
     from playwright.sync_api import sync_playwright
 
@@ -893,7 +1010,10 @@ def detect_platform_issue(
         or "手机号登录" in body
         or "扫码" in body
     ):
-        return "小红书登录状态无效或已被其他会话顶下线，请重新登录后导入完整 Cookies"
+        return (
+            "小红书未登录或登录已失效："
+            "请在“平台登录状态”里点小红书旁边的“扫码”完成登录"
+        )
     return None
 
 

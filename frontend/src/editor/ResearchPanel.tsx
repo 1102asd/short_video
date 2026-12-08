@@ -1,6 +1,7 @@
 import {
   ExternalLink,
   Pencil,
+  QrCode,
   Search,
   Save,
   Sparkles,
@@ -89,6 +90,13 @@ export function ResearchPanel({
   const [appendMode, setAppendMode] = useState(true);
   const [proxyUrl, setProxyUrl] = useState("");
   const [bulkSessionJson, setBulkSessionJson] = useState("");
+  const [loginFlow, setLoginFlow] = useState<{
+    platform: string;
+    sessionId: string;
+    status: string;
+    qrUrl: string | null;
+    qrKey: number;
+  } | null>(null);
   const [editingSessionPlatform, setEditingSessionPlatform] = useState<
     string | null
   >(null);
@@ -118,35 +126,48 @@ export function ResearchPanel({
       .catch(() => undefined);
   }, [visible, editor.project?.id]);
 
+  useEffect(() => {
+    if (!loginFlow || loginFlow.status === "logged_in") return;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const result = await api.getPlatformLogin(
+            loginFlow.platform,
+            loginFlow.sessionId
+          );
+          setLoginFlow((current) =>
+            current
+              ? {
+                  ...current,
+                  status: result.status,
+                  qrUrl: result.qr_url ?? current.qrUrl,
+                  qrKey: Date.now()
+                }
+              : current
+          );
+          if (result.status === "logged_in") {
+            await loadPlatforms();
+            setMessage(`${loginFlow.platform} 扫码登录成功`);
+          }
+        } catch {
+          // Leave the panel visible; the user can retry or cancel.
+        }
+      })();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [loginFlow?.sessionId, loginFlow?.status]);
+
   async function loadSavedResearch() {
     if (!editor.project) return;
     try {
-      const [loadedSources, loadedTasks] = await Promise.all([
-        api.listResearchSources(editor.project.id),
-        api.listResearchTasks(editor.project.id)
-      ]);
-      // The panel shows one retrieval run at a time; older runs stay in
-      // history so they can be resumed without cluttering current results.
-      const latestJobId = loadedSources[0]?.job_id ?? null;
-      const currentSources = latestJobId
-        ? loadedSources.filter((source) => source.job_id === latestJobId)
-        : loadedSources;
-      setActiveJobId(latestJobId);
-      setSources(currentSources);
+      const loadedTasks = await api.listResearchTasks(editor.project.id);
       setTasks(loadedTasks);
-      setSelectedSources((current) => {
-        const valid = current.filter((id) =>
-          currentSources.some((source) => source.id === id)
-        );
-        return valid.length
-          ? valid
-          : currentSources.slice(0, 8).map((source) => source.id);
-      });
-      setActiveTab((current) =>
-        current && currentSources.some((source) => source.platform === current)
-          ? current
-          : currentSources[0]?.platform ?? null
-      );
+      // Results stay empty until this session runs a retrieval. History is
+      // still listed and can be reused from the task log below.
+      setActiveJobId(null);
+      setSources([]);
+      setSelectedSources([]);
+      setActiveTab(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "加载检索记录失败");
     }
@@ -225,7 +246,7 @@ export function ResearchPanel({
   }
 
   async function generateVideo() {
-    if (!editor.project || !selectedSources.length) return;
+    if (!editor.project) return;
     setBusy(true);
     setBusyAction("generate");
     setMessage("正在根据资料生成视频…");
@@ -236,17 +257,11 @@ export function ResearchPanel({
       logs: ["准备生成视频"]
     });
     try {
-      const started = await api.generateResearchVideo(
+      const started = await api.generateHappyWan(
         editor.project.id,
-        selectedSources,
-        targetDuration,
-        {
-          text_model_id: editor.selectedModels.text,
-          image_model_id: editor.selectedModels.image,
-          speech_model_id: editor.selectedModels.speech
-        }
+        targetDuration
       );
-      const job = await waitForJob(started.id, updateProcess);
+      const job = await waitForJob(started.id, updateProcess, 24 * 60 * 60 * 1000);
       if (job.status !== "succeeded") {
         throw new Error(job.error_message || job.message);
       }
@@ -270,7 +285,13 @@ export function ResearchPanel({
     if (!file) return;
     setMessage(null);
     try {
-      const state = JSON.parse(await file.text());
+      const text = await file.text();
+      let state: unknown = text;
+      try {
+        state = JSON.parse(text);
+      } catch {
+        // Plain cookie headers and Netscape cookies.txt are sent as text.
+      }
       await api.saveResearchSession(platform, state);
       await loadPlatforms();
       setMessage(`${platform} 登录状态已保存`);
@@ -319,6 +340,22 @@ export function ResearchPanel({
     }
   }
 
+  async function startQrLogin(platform: string) {
+    setMessage(null);
+    try {
+      const result = await api.startPlatformLogin(platform);
+      setLoginFlow({
+        platform,
+        sessionId: result.session_id,
+        status: result.status,
+        qrUrl: result.qr_url,
+        qrKey: Date.now()
+      });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "打开登录页失败");
+    }
+  }
+
   async function savePlatformSession() {
     if (!editingSessionPlatform) return;
     setMessage(null);
@@ -336,8 +373,15 @@ export function ResearchPanel({
       const missing = needed.length
         ? !needed.some((name) => raw.includes(`${name}=`))
         : false;
+      const anonymousXhs =
+        editingSessionPlatform === "xiaohongshu" &&
+        !raw.includes("id_token=") &&
+        !raw.includes("customer-sso-sid=") &&
+        !raw.includes("x-user-id-");
       setMessage(
-        missing
+        anonymousXhs
+          ? "已保存，但这是游客会话；小红书搜索需要登录后复制的完整 Cookies"
+          : missing
           ? `已保存，但没有发现登录 Cookie（${needed.join("/")}），检索仍可能失败`
           : `${editingSessionPlatform} 登录状态已保存`
       );
@@ -384,6 +428,26 @@ export function ResearchPanel({
       setMessage("已载入历史检索条件，可修改后继续补充");
     } catch {
       setMessage("历史任务参数无法读取");
+    }
+  }
+
+  async function viewTask(task: Job) {
+    if (!editor.project) return;
+    setMessage(null);
+    try {
+      const loaded = await api.listResearchSources(editor.project.id);
+      const taskSources = loaded.filter((source) => source.job_id === task.id);
+      setActiveJobId(task.id);
+      setSources(taskSources);
+      setSelectedSources(taskSources.slice(0, 8).map((source) => source.id));
+      setActiveTab(taskSources[0]?.platform ?? null);
+      setMessage(
+        taskSources.length
+          ? `已展示该次检索的 ${taskSources.length} 条结果`
+          : "该次检索没有保存结果"
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "加载检索结果失败");
     }
   }
 
@@ -593,6 +657,18 @@ export function ResearchPanel({
                               <Pencil size={13} />
                               编辑
                             </button>
+                            {["xiaohongshu", "douyin", "tiktok", "weibo", "x"].includes(
+                              platform.id
+                            ) ? (
+                              <button
+                                className="button button-quiet"
+                                type="button"
+                                onClick={() => void startQrLogin(platform.id)}
+                              >
+                                <QrCode size={13} />
+                                扫码
+                              </button>
+                            ) : null}
                             <button
                               className="button button-quiet"
                               type="button"
@@ -621,7 +697,7 @@ export function ResearchPanel({
                             }}
                             className="sr-only"
                             type="file"
-                            accept=".json,application/json"
+                            accept=".json,.txt,application/json,text/plain"
                             onChange={(event) =>
                               void importSession(
                                 platform.id,
@@ -629,6 +705,41 @@ export function ResearchPanel({
                               )
                             }
                           />
+                          {loginFlow?.platform === platform.id ? (
+                            <div className="session-login-panel">
+                              {loginFlow.qrUrl ? (
+                                <img
+                                  src={`${loginFlow.qrUrl}?t=${loginFlow.qrKey}`}
+                                  alt={`${platform.name} 登录二维码`}
+                                />
+                              ) : (
+                                <span className="session-login-wait">
+                                  正在打开登录页…
+                                </span>
+                              )}
+                              <div className="session-login-copy">
+                                <strong>
+                                  {loginFlow.status === "waiting"
+                                    ? "请用手机 App 扫码"
+                                    : loginFlow.status === "logged_in"
+                                      ? "登录成功，会话已保存"
+                                      : loginFlow.status === "expired"
+                                        ? "二维码已过期，请重新打开"
+                                        : "正在加载登录页…"}
+                                </strong>
+                                <small>
+                                  扫码后请在手机上点击确认，成功会自动保存登录状态
+                                </small>
+                                <button
+                                  className="button button-quiet"
+                                  type="button"
+                                  onClick={() => setLoginFlow(null)}
+                                >
+                                  关闭
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
                           {editingSessionPlatform === platform.id ? (
                             <div className="session-inline-editor">
                               <textarea
@@ -715,7 +826,7 @@ export function ResearchPanel({
                     <strong>检索记录</strong>
                     <span>刷新后保留</span>
                   </div>
-                  {tasks.slice(0, 6).map((task) => {
+                  {tasks.slice(0, 20).map((task) => {
                     let payload: Record<string, unknown> = {};
                     try {
                       payload = JSON.parse(task.payload_json || "{}");
@@ -726,8 +837,23 @@ export function ResearchPanel({
                       ? payload.platforms.join(" / ")
                       : "历史任务";
                     return (
-                      <div className="research-task-row" key={task.id}>
-                        <div>
+                      <div
+                        className={`research-task-row ${
+                          activeJobId === task.id ? "is-active" : ""
+                        }`}
+                        key={task.id}
+                      >
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => void viewTask(task)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              void viewTask(task);
+                            }
+                          }}
+                        >
                           <strong>
                             {String(payload.outline ?? "历史检索").slice(0, 48)}
                           </strong>
@@ -745,7 +871,10 @@ export function ResearchPanel({
                         <button
                           className="button button-quiet"
                           type="button"
-                          onClick={() => reuseTask(task)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            reuseTask(task);
+                          }}
                         >
                           补充
                         </button>
@@ -813,7 +942,9 @@ export function ResearchPanel({
                 ))}
                 {!sources.length ? (
                   <div className="research-empty">
-                    输入大纲并选择平台后开始检索
+                    {activeJobId
+                      ? "该次检索没有可展示的结果"
+                      : "输入大纲并选择平台后开始检索"}
                   </div>
                 ) : !visibleSources.length ? (
                   <div className="research-empty">该平台没有检索结果</div>
@@ -848,7 +979,7 @@ export function ResearchPanel({
                 <button
                   className="button button-primary"
                   type="button"
-                  disabled={busy || !selectedSources.length}
+                  disabled={busy || !Number.isInteger(targetDuration) || targetDuration < 10 || targetDuration > 300}
                   onClick={() => void generateVideo()}
                 >
                   <Sparkles size={15} />

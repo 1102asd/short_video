@@ -174,6 +174,20 @@ def test_browser_session_accepts_pasted_curl(client):
     assert client.delete("/api/research/platforms/douyin/session").status_code == 204
 
 
+def test_browser_session_accepts_netscape_cookies(client):
+    text = (
+        ".xiaohongshu.com\tTRUE\t/\tTRUE\t1796636000\tweb_session\tabc123\n"
+        ".xiaohongshu.com\tTRUE\t/\tTRUE\t1796636000\tid_token\tdef456\n"
+    )
+    saved = client.post("/api/research/platforms/xiaohongshu/session", json=text)
+    assert saved.status_code == 204
+    state = client.get("/api/research/platforms/xiaohongshu/session").json()
+    cookies = {cookie["name"]: cookie for cookie in state["cookies"]}
+    assert cookies["web_session"]["value"] == "abc123"
+    assert cookies["id_token"]["domain"] == ".xiaohongshu.com"
+    assert client.delete("/api/research/platforms/xiaohongshu/session").status_code == 204
+
+
 def test_network_proxy_setting_roundtrip(client):
     updated = client.put(
         "/api/settings/network",

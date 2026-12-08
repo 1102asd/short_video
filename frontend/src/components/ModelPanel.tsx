@@ -1,10 +1,11 @@
 import {
   AudioLines,
-  Check,
+  Cpu,
   Image as ImageIcon,
   Pencil,
   Plus,
   ScanEye,
+  SlidersHorizontal,
   Star,
   TestTube2,
   Trash2,
@@ -12,7 +13,7 @@ import {
   Video,
   X
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api, type ProviderPayload } from "../api";
 import type {
@@ -22,7 +23,10 @@ import type {
 } from "../types";
 import {
   defaultProtocolForCapability,
+  groupProviderConfigs,
   MODEL_CAPABILITY_ORDER,
+  protocolLabel,
+  protocolOptionsForCapability,
   providerGroupKey
 } from "../utils";
 
@@ -37,20 +41,34 @@ interface ModelPanelProps {
 }
 
 const LABELS = {
-  text: { title: "文本", icon: Type },
-  vision: { title: "图片识别", icon: ScanEye },
-  image: { title: "画面", icon: ImageIcon },
-  video: { title: "视频", icon: Video },
-  speech: { title: "配音", icon: AudioLines }
+  text: {
+    title: "Chat 文本",
+    description: "脚本、分镜、资料整理",
+    icon: Type
+  },
+  vision: {
+    title: "图片识别",
+    description: "图片理解和视觉输入",
+    icon: ScanEye
+  },
+  image: {
+    title: "生图",
+    description: "画面、封面和素材生成",
+    icon: ImageIcon
+  },
+  speech: {
+    title: "配音",
+    description: "旁白和语音合成",
+    icon: AudioLines
+  },
+  video: {
+    title: "视频",
+    description: "镜头视频生成",
+    icon: Video
+  }
 } as const;
 
-const PROTOCOLS: Record<ModelCapability, string[]> = {
-  text: ["mock", "openai_chat", "anthropic_messages", "gemini_generate_content"],
-  vision: ["mock", "openai_vision", "anthropic_messages", "gemini_generate_content"],
-  image: ["mock", "openai_images"],
-  speech: ["mock", "openai_speech"],
-  video: ["mock", "custom_video"]
-};
+type ModelPanelTab = "providers" | "defaults";
 
 interface ProviderRouteDraft {
   id?: string;
@@ -142,11 +160,14 @@ export function ModelPanel({
   onModelsChanged,
   onClose
 }: ModelPanelProps) {
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [activeTab, setActiveTab] = useState<ModelPanelTab>("providers");
   const [providers, setProviders] = useState<ProviderConfig[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<ProviderDraft>(newDraft);
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [defaulting, setDefaulting] = useState<ModelCapability | null>(null);
   const [modelOptions, setModelOptions] = useState<
     Partial<Record<ModelCapability, string[]>>
   >({});
@@ -169,14 +190,36 @@ export function ModelPanel({
     }
   }
 
+  function resetPanelScroll() {
+    requestAnimationFrame(() => {
+      panelRef.current?.scrollTo({ top: 0, behavior: "auto" });
+    });
+  }
+
+  function switchTab(nextTab: ModelPanelTab) {
+    if (nextTab === activeTab) return;
+    if (
+      editing &&
+      !window.confirm("当前供应商配置尚未保存，切换分区会丢失修改。继续？")
+    ) {
+      return;
+    }
+    setEditing(null);
+    setActiveTab(nextTab);
+    resetPanelScroll();
+  }
+
   function startCreate() {
+    setActiveTab("providers");
     setEditing("new");
     setMessage(null);
     setDraft(newDraft());
     setModelOptions({});
+    resetPanelScroll();
   }
 
   function startEdit(provider: ProviderConfig) {
+    setActiveTab("providers");
     const groupId = providerGroupKey(provider);
     const group = providers.filter(
       (item) => providerGroupKey(item) === groupId
@@ -185,6 +228,7 @@ export function ModelPanel({
     setMessage(null);
     setDraft(draftFromGroup(group));
     setModelOptions({});
+    resetPanelScroll();
     for (const route of group) {
       if (route.has_api_key && route.base_url && route.protocol !== "mock") {
         api
@@ -265,6 +309,7 @@ export function ModelPanel({
       await loadProviders();
       await onModelsChanged();
       setEditing(null);
+      resetPanelScroll();
       setMessage(
         discoveryFailed
           ? "供应商已保存，但部分模型列表读取失败，可编辑后手动填写"
@@ -279,38 +324,83 @@ export function ModelPanel({
     }
   }
 
-  async function makeDefault(provider: ProviderConfig) {
-    setMessage(null);
+  async function selectDefaultModel(
+    capability: ModelCapability,
+    modelId: string
+  ) {
+    const provider = providers.find(
+      (item) => item.id === modelId && item.capability === capability
+    );
+    if (!provider) {
+      setMessage("没有找到对应的模型配置");
+      return;
+    }
+    setDefaulting(capability);
+    setMessage("正在保存默认模型…");
     try {
       await api.updateProvider(provider.id, { is_default: true, enabled: true });
       await loadProviders();
       await onModelsChanged();
-      onSelectModel(provider.capability, provider.id);
+      onSelectModel(capability, provider.id);
+      setMessage(
+        `${LABELS[capability].title}默认模型已切换为 ${provider.display_name}`
+      );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "设置默认模型失败");
+    } finally {
+      setDefaulting(null);
     }
   }
 
-  async function removeProvider(provider: ProviderConfig) {
-    setMessage(null);
+  async function removeProviderGroup(group: ProviderConfig[]) {
+    const first = group[0];
+    if (
+      !window.confirm(
+        `删除供应商“${first.display_name}”及其全部能力配置？`
+      )
+    ) {
+      return;
+    }
     try {
-      await api.deleteProvider(provider.id);
-      await loadProviders();
-      await onModelsChanged();
-      setMessage(`已删除 ${provider.display_name} 的${LABELS[provider.capability].title}能力`);
+      for (const route of group) {
+        await api.deleteProvider(route.id);
+      }
+      setMessage(`已删除供应商 ${first.display_name}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "删除失败");
+    } finally {
+      try {
+        await loadProviders();
+        await onModelsChanged();
+      } catch (error) {
+        setMessage(
+          error instanceof Error ? error.message : "删除后刷新模型失败"
+        );
+      }
     }
   }
 
-  async function testProvider(provider: ProviderConfig) {
-    setMessage("正在测试连接…");
-    try {
-      const result = await api.testProvider(provider.id);
-      setMessage(result.message);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "连接测试失败");
+  async function testProviderGroup(group: ProviderConfig[]) {
+    const testable = group.filter((route) => route.protocol !== "mock");
+    if (!testable.length) {
+      setMessage("本地 Mock 模型不需要测试远程连接");
+      return;
     }
+    setMessage("正在测试供应商连接…");
+    const results: string[] = [];
+    for (const route of testable) {
+      try {
+        const result = await api.testProvider(route.id);
+        results.push(`${LABELS[route.capability].title}：${result.message}`);
+      } catch (error) {
+        results.push(
+          `${LABELS[route.capability].title}：${
+            error instanceof Error ? error.message : "连接测试失败"
+          }`
+        );
+      }
+    }
+    setMessage(results.join("；"));
   }
 
   async function fetchModelOptions(route: ProviderRouteDraft) {
@@ -354,13 +444,7 @@ export function ModelPanel({
   }
 
   if (!open && !inline) return null;
-
-  const grouped = Object.fromEntries(
-    Object.keys(LABELS).map((capability) => [
-      capability,
-      providers.filter((provider) => provider.capability === capability)
-    ])
-  ) as Record<ModelCapability, ProviderConfig[]>;
+  const providerGroups = groupProviderConfigs(providers);
 
   return (
     <div
@@ -369,6 +453,7 @@ export function ModelPanel({
       onMouseDown={inline ? undefined : onClose}
     >
       <section
+        ref={panelRef}
         className={`model-modal provider-modal ${
           inline ? "model-inline-panel" : ""
         }`}
@@ -385,10 +470,16 @@ export function ModelPanel({
             </p>
           </div>
           <div className="model-header-actions">
-            <button className="button button-primary" type="button" onClick={startCreate}>
-              <Plus size={15} />
-              添加供应商
-            </button>
+            {activeTab === "providers" && !editing ? (
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={startCreate}
+              >
+                <Plus size={15} />
+                添加供应商
+              </button>
+            ) : null}
             {inline ? null : (
               <button
                 className="icon-button"
@@ -403,6 +494,34 @@ export function ModelPanel({
           </div>
         </header>
 
+        <div className="model-subtabs" role="tablist" aria-label="模型配置分区">
+          <button
+            id="model-providers-tab"
+            className={activeTab === "providers" ? "is-active" : ""}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "providers"}
+            aria-controls="model-providers-panel"
+            onClick={() => switchTab("providers")}
+          >
+            <Cpu size={15} />
+            模型厂商
+            <span>{providerGroups.length}</span>
+          </button>
+          <button
+            id="model-defaults-tab"
+            className={activeTab === "defaults" ? "is-active" : ""}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "defaults"}
+            aria-controls="model-defaults-panel"
+            onClick={() => switchTab("defaults")}
+          >
+            <SlidersHorizontal size={15} />
+            各功能默认使用模型
+          </button>
+        </div>
+
         {message ? (
           <div className="provider-message" role="status" aria-live="polite">
             {message}
@@ -416,106 +535,232 @@ export function ModelPanel({
             saving={saving}
             modelOptions={modelOptions}
             onChange={setDraft}
-            onCancel={() => setEditing(null)}
+            onCancel={() => {
+              setEditing(null);
+              resetPanelScroll();
+            }}
             onSave={() => void saveProvider()}
             onDiscover={(route) => void fetchModelOptions(route)}
           />
+        ) : activeTab === "providers" ? (
+          <div
+            id="model-providers-panel"
+            role="tabpanel"
+            aria-labelledby="model-providers-tab"
+          >
+            <ProviderCatalog
+              groups={providerGroups}
+              onEdit={startEdit}
+              onTest={(group) => void testProviderGroup(group)}
+              onRemove={(group) => void removeProviderGroup(group)}
+            />
+          </div>
         ) : (
-          <div className="model-groups provider-groups">
-            {MODEL_CAPABILITY_ORDER.map((capability) => {
-              const meta = LABELS[capability];
-              const Icon = meta.icon;
-              return (
-                <article key={capability} className="model-group provider-group">
-                  <h3>
-                    <Icon size={15} />
-                    {meta.title}
-                  </h3>
-                  {grouped[capability].map((provider) => {
-                    const available = models.some(
-                      (model) => model.id === provider.id && model.available
-                    );
-                    const selected = selectedModels[capability] === provider.id;
-                    const groupSize = providers.filter(
-                      (item) =>
-                        providerGroupKey(item) === providerGroupKey(provider)
-                    ).length;
-                    return (
-                      <div className="provider-row" key={provider.id}>
-                        <button
-                          className={`provider-main ${selected ? "is-selected" : ""}`}
-                          type="button"
-                          disabled={!available}
-                          onClick={() => onSelectModel(capability, provider.id)}
-                        >
-                          <span>
-                            <strong>{provider.display_name}</strong>
-                            <small>
-                              {provider.vendor} · {provider.protocol}
-                              {provider.model ? ` · ${provider.model}` : ""}
-                              {groupSize > 1 ? ` · 共 ${groupSize} 种能力` : ""}
-                            </small>
-                          </span>
-                          {selected ? <Check size={15} /> : null}
-                        </button>
-                        <div className="provider-actions">
-                          {provider.is_default ? (
-                            <span className="provider-default">
-                              <Star size={12} fill="currentColor" />
-                              默认
-                            </span>
-                          ) : (
-                            <button
-                              className="icon-button"
-                              type="button"
-                              title="设为默认"
-                              aria-label={`将 ${provider.display_name} 设为默认`}
-                              onClick={() => void makeDefault(provider)}
-                            >
-                              <Star size={14} />
-                            </button>
-                          )}
-                          <button
-                            className="icon-button"
-                            type="button"
-                            title="编辑供应商"
-                            aria-label={`编辑供应商 ${provider.display_name}`}
-                            onClick={() => startEdit(provider)}
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          {provider.protocol !== "mock" ? (
-                            <button
-                              className="icon-button"
-                              type="button"
-                              title="测试连接"
-                              aria-label={`测试 ${provider.display_name}`}
-                              onClick={() => void testProvider(provider)}
-                            >
-                              <TestTube2 size={14} />
-                            </button>
-                          ) : null}
-                          {provider.vendor !== "builtin" ? (
-                            <button
-                              className="icon-button"
-                              type="button"
-                              title="删除该能力"
-                              aria-label={`删除 ${provider.display_name} 的 ${LABELS[capability].title}能力`}
-                              onClick={() => void removeProvider(provider)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </article>
-              );
-            })}
+          <div
+            id="model-defaults-panel"
+            role="tabpanel"
+            aria-labelledby="model-defaults-tab"
+          >
+            <DefaultModelsPanel
+              models={models}
+              selectedModels={selectedModels}
+              pendingCapability={defaulting}
+              onSelect={(capability, modelId) =>
+                void selectDefaultModel(capability, modelId)
+              }
+            />
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+function ProviderCatalog({
+  groups,
+  onEdit,
+  onTest,
+  onRemove
+}: {
+  groups: ProviderConfig[][];
+  onEdit: (provider: ProviderConfig) => void;
+  onTest: (group: ProviderConfig[]) => void;
+  onRemove: (group: ProviderConfig[]) => void;
+}) {
+  if (!groups.length) {
+    return (
+      <div className="provider-empty-state">
+        <Cpu size={20} />
+        <strong>还没有模型供应商</strong>
+        <span>添加供应商后，可以在“各功能默认使用模型”中指定默认模型。</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="provider-catalog">
+      {groups.map((group) => {
+        const first = group[0];
+        const hasRemoteRoute = group.some((route) => route.protocol !== "mock");
+        return (
+          <article className="provider-supplier" key={providerGroupKey(first)}>
+            <div className="provider-supplier-main">
+              <div className="provider-supplier-heading">
+                <strong>{first.display_name}</strong>
+                <span>{first.vendor}</span>
+              </div>
+              {first.base_url ? (
+                <small className="provider-supplier-url">
+                  {first.base_url}
+                </small>
+              ) : null}
+              <div className="provider-route-summary">
+                {group.map((route) => {
+                  const meta = LABELS[route.capability];
+                  const Icon = meta.icon;
+                  return (
+                    <span
+                      className={`provider-route-pill ${
+                        route.is_default ? "is-default" : ""
+                      }`}
+                      key={route.id}
+                    >
+                      <Icon size={13} />
+                      <b>{meta.title}</b>
+                      <span>{protocolLabel(route.protocol)}</span>
+                      <span>
+                        {route.model ||
+                          (route.protocol === "mock" ? "离线" : "未选模型")}
+                      </span>
+                      {route.is_default ? (
+                        <Star size={11} fill="currentColor" />
+                      ) : null}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="provider-supplier-actions">
+              <button
+                className="icon-button"
+                type="button"
+                title="编辑供应商"
+                aria-label={`编辑供应商 ${first.display_name}`}
+                onClick={() => onEdit(first)}
+              >
+                <Pencil size={14} />
+              </button>
+              {hasRemoteRoute ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  title="测试连接"
+                  aria-label={`测试供应商 ${first.display_name}`}
+                  onClick={() => onTest(group)}
+                >
+                  <TestTube2 size={14} />
+                </button>
+              ) : null}
+              {first.vendor !== "builtin" ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  title="删除供应商"
+                  aria-label={`删除供应商 ${first.display_name}`}
+                  onClick={() => onRemove(group)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              ) : null}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function DefaultModelsPanel({
+  models,
+  selectedModels,
+  pendingCapability,
+  onSelect
+}: {
+  models: ModelInfo[];
+  selectedModels: Record<ModelCapability, string>;
+  pendingCapability: ModelCapability | null;
+  onSelect: (capability: ModelCapability, modelId: string) => void;
+}) {
+  return (
+    <div className="model-default-list">
+      {MODEL_CAPABILITY_ORDER.map((capability) => {
+        const meta = LABELS[capability];
+        const Icon = meta.icon;
+        const choices = models.filter(
+          (model) => model.capability === capability
+        );
+        const selected =
+          choices.find((model) => model.is_default) ??
+          choices.find((model) => model.id === selectedModels[capability]);
+        const pending = pendingCapability === capability;
+        return (
+          <article className="model-default-item" key={capability}>
+            <div className="model-default-heading">
+              <Icon size={17} />
+              <div>
+                <strong>{meta.title}</strong>
+                <small>{meta.description}</small>
+              </div>
+            </div>
+            <div className="model-default-control">
+              <label htmlFor={`default-model-${capability}`}>默认模型</label>
+              <select
+                id={`default-model-${capability}`}
+                value={selected?.id ?? ""}
+                disabled={pending || !choices.length}
+                aria-busy={pending}
+                onChange={(event) =>
+                  onSelect(capability, event.target.value)
+                }
+              >
+                {choices.length ? (
+                  choices.map((model) => (
+                    <option
+                      key={model.id}
+                      value={model.id}
+                      disabled={!model.available}
+                    >
+                      {model.display_name} ·{" "}
+                      {model.model ?? protocolLabel(model.protocol)}
+                      {model.available ? "" : "（未配置）"}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">暂无可选模型</option>
+                )}
+              </select>
+              <div className="model-default-meta">
+                {selected ? (
+                  <>
+                    <span>{protocolLabel(selected.protocol)}</span>
+                    <span>{selected.model ?? "本地模型"}</span>
+                    {selected.is_default ? (
+                      <span className="is-default">
+                        <Star size={11} fill="currentColor" />
+                        已保存为默认
+                      </span>
+                    ) : (
+                      <span>当前选择</span>
+                    )}
+                  </>
+                ) : (
+                  <span>先在模型厂商中添加可用模型</span>
+                )}
+              </div>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -726,9 +971,9 @@ function ProviderEditor({
                         })
                       }
                     >
-                      {PROTOCOLS[route.capability].map((protocol) => (
-                        <option key={protocol} value={protocol}>
-                          {protocol}
+                      {protocolOptionsForCapability(route.capability).map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label} · {option.value}
                         </option>
                       ))}
                     </select>

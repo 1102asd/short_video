@@ -64,7 +64,7 @@ def main() -> None:
         page.locator("#provider-name").fill("E2E OpenAI")
         page.locator("#provider-vendor").fill("openai")
         page.locator("#provider-base-url").fill("https://api.openai.com/v1")
-        page.get_by_role("checkbox", name="画面", exact=True).check()
+        page.get_by_role("checkbox", name="生图", exact=True).check()
         page.get_by_role("checkbox", name="配音", exact=True).check()
         page.locator("#provider-model-text").fill("e2e-chat-model")
         page.locator("#provider-model-image").fill("e2e-image-model")
@@ -72,7 +72,35 @@ def main() -> None:
         page.locator("#provider-api-key").fill("sk-e2e-secret")
         page.get_by_role("button", name="保存供应商", exact=True).click()
         page.get_by_text("E2E OpenAI", exact=True).first.wait_for()
-        assert page.get_by_text("E2E OpenAI", exact=True).count() == 3
+        assert page.get_by_text("E2E OpenAI", exact=True).count() == 1
+        page.get_by_role(
+            "tab", name="各功能默认使用模型", exact=True
+        ).click()
+        assert (
+            page.locator("#default-model-text option")
+            .filter(has_text="e2e-chat-model")
+            .count()
+            == 1
+        )
+        image_options = page.locator("#default-model-image option")
+        image_value = ""
+        for index in range(image_options.count()):
+            option = image_options.nth(index)
+            if "e2e-image-model" in (option.text_content() or ""):
+                image_value = option.get_attribute("value") or ""
+                break
+        assert image_value
+        page.locator("#default-model-image").select_option(image_value)
+        page.get_by_text("生图默认模型已切换为", exact=False).wait_for()
+        providers = page.evaluate(
+            "async () => (await fetch('/api/providers')).json()"
+        )
+        image_default = next(
+            item
+            for item in providers
+            if item["capability"] == "image" and item["is_default"]
+        )
+        assert image_default["display_name"] == "E2E OpenAI"
         page.get_by_role("tab", name="编辑", exact=True).click()
 
         page.get_by_role("tab", name="获取资料", exact=True).click()
@@ -191,6 +219,16 @@ def main() -> None:
         assert_no_horizontal_overflow(mobile_page, "mobile", 390)
         mobile_page.screenshot(
             path=str(OUTPUT / "mobile-editor.png"),
+            full_page=True,
+        )
+        mobile_page.get_by_role("tab", name="模型配置", exact=True).click()
+        mobile_page.get_by_role(
+            "tab", name="各功能默认使用模型", exact=True
+        ).click()
+        assert mobile_page.locator(".model-default-item").count() == 5
+        assert_no_horizontal_overflow(mobile_page, "mobile-model-defaults", 390)
+        mobile_page.screenshot(
+            path=str(OUTPUT / "mobile-model-defaults.png"),
             full_page=True,
         )
         mobile.close()
